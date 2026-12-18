@@ -1,10 +1,11 @@
 // Offline cache: the whole app and all five books are stored on first visit.
-const VERSION = 'smt-v10';
+const VERSION = 'smt-v11';
 const FILES = [
   './',
   'index.html',
   'styles.css',
   'app.js',
+  'stats.js',
   'manifest.webmanifest',
   'fonts/NotoSerifHebrew.woff2',
   'icons/icon-192.png',
@@ -34,7 +35,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return; // e.g. Sefaria calendar: network only
   // App shell: network first (so updates arrive), fall back to cache offline.
-  const shell = /\/(index\.html|app\.js|styles\.css)?$/.test(url.pathname);
+  const shell = /\/(index\.html|app\.js|stats\.js|styles\.css)?$/.test(url.pathname);
   if (shell) {
     e.respondWith(
       fetch(e.request, { cache: 'no-cache' }).then(r => {

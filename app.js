@@ -130,6 +130,7 @@ function donut(segs, total, size, center, sub) {
 }
 
 function openStats() {
+  statsTab = 'progress';
   renderStats();
   $('#statsView').hidden = false;
   $('#statsView').scrollTop = 0;
@@ -141,7 +142,28 @@ function closeStats() {
   document.body.classList.remove('in-view');
 }
 
+// Aliyot read this year, and aliyot still owed before this week's parsha.
+function aliyotCard(d) {
+  const read = parshiot.reduce((s, p) => s + doneCount(p.id), 0);
+  const owed = d.past.reduce((s, p) => s + 7 - doneCount(p.id), 0);
+  const week = d.thisWeek.reduce((s, p) => s + doneCount(p.id), 0);
+  const total = parshiot.length * 7;
+  return `<div class="card aliyot-card">
+    <h3>עליות</h3>
+    <div class="tiles">
+      <div class="tile"><b>${read}</b><span>עליות נקראו השנה</span></div>
+      <div class="tile"><b>${owed}</b><span>עליות נשארו להשלים עד השבוע</span></div>
+      <div class="tile"><b>${week}/${7 * d.thisWeek.length}</b><span>עליות בפרשת השבוע</span></div>
+    </div>
+    <div class="bar-total" role="img" aria-label="${read} מתוך ${total} עליות"><div style="width:${read / total * 100}%"></div></div>
+    <p class="note" style="margin-top:6px">${read} מתוך ${total} עליות בתורה</p>
+  </div>`;
+}
+
+let statsTab = 'progress'; // 'progress' | 'stats'
 function renderStats() {
+  document.querySelectorAll('#statsTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === statsTab));
+  if (statsTab === 'stats') { renderAliyahStats(); return; } // stats.js
   const c = cycle(), d = deficit();
   $('#statsTitle').textContent = c.label ? `מעקב התקדמות · שנת ${c.label}` : 'מעקב התקדמות';
   const css = getComputedStyle(document.documentElement);
@@ -183,6 +205,7 @@ function renderStats() {
         <button class="primary" data-read="${d.thisWeek.find(p => doneCount(p.id) < 7)?.id ?? d.thisWeek[0].id}">${weekN === weekTotal ? 'הושלמה ✓ · פתח' : weekN ? 'המשך לקרוא ←' : 'התחל לקרוא ←'}</button>
       </div>
     </div>
+    ${aliyotCard(d)}
     ${d.current ? '' : '<p class="note">לפי פרשת השבוע האחרונה שנשמרה (אין חיבור לאינטרנט).</p>'}
     <h3 class="sec">נשאר להשלים${owed ? ` (${owed})` : ''}</h3>`;
     if (owed) {

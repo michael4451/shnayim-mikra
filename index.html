@@ -14,7 +14,7 @@
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preload" href="fonts/NotoSerifHebrew.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=10">
+<link rel="stylesheet" href="styles.css?v=11">
 </head>
 <body>
 <header id="topbar">
@@ -69,10 +69,14 @@
 <section id="statsView" class="view" hidden>
   <div class="view-bar">
     <button id="statsBack" class="backbtn">→ חזרה לקריאה</button>
-    <h2 id="statsTitle">מעקב התקדמות</h2>
+    <div id="statsTabs" class="seg tabs">
+      <button data-tab="progress">התקדמות</button>
+      <button data-tab="stats">סטטיסטיקה</button>
+    </div>
     <span class="spacer"></span>
   </div>
   <div class="view-body">
+    <h2 id="statsTitle" class="page-title">מעקב התקדמות</h2>
     <div id="statsBody"></div>
     <p class="note">השנה מתחילה בשמחת תורה. "נשארו להשלים" הן הפרשות מתחילת השנה ועד לפני פרשת השבוע שלא כל 7 העליות שלהן סומנו.</p>
   </div>
@@ -132,6 +136,7 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script src="app.js?v=10"></script>
+<script src="app.js?v=11"></script>
+<script src="stats.js?v=11"></script>
 </body>
 </html>

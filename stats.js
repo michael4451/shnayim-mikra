@@ -1,0 +1,192 @@
+'use strict';
+// Statistics about the aliyot themselves: lengths, histogram, and a map of every parsha and aliyah.
+// Uses globals from app.js (parshiot, loadBook, cmp, progress, cycle, cur, curAliyah, weekly, ...).
+
+let aliyahData = null;   // [{ pid, i, verses, words }] for all 378 aliyot
+let statsUnit = 'verses';
+
+function wordsOf(html) {
+  const t = html
+    .replace(/<span class="mam-kq-k">.*?<\/span>/g, ' ') // count the qere, not the ketiv
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\{[^}]*\}/g, ' ')
+    .replace(/׀/g, ' ');
+  return t.split(/[\s\u05BE]+/).filter(w => /[\u05D0-\u05EA]/.test(w)).length;
+}
+
+async function computeAliyahData() {
+  if (aliyahData) return aliyahData;
+  const bk = {};
+  for (const k of [...new Set(parshiot.map(p => p.book))]) bk[k] = await loadBook(k);
+  const list = [];
+  for (const p of parshiot) {
+    const b = bk[p.book];
+    p.aliyot.forEach((a, i) => {
+      let c = a[0][0], v = a[0][1], verses = 0, words = 0;
+      while (cmp([c, v], a[1]) <= 0) {
+        const ch = b[c - 1];
+        if (!ch || v > ch.length) { c++; v = 1; continue; }
+        verses++; words += wordsOf(ch[v - 1][0]); v++;
+      }
+      list.push({ pid: p.id, i, verses, words });
+    });
+  }
+  return (aliyahData = list);
+}
+
+const fmt = n => (Math.round(n * 10) / 10).toLocaleString('he-IL');
+const isRead = (pid, i) => { const pr = progress[pid]; return !!(pr && (pr.t || 0) >= cycle().start && pr.done[i]); };
+const shorterShare = (sorted, x) => {
+  let k = 0; while (k < sorted.length && sorted[k] < x) k++;
+  return Math.round(k / sorted.length * 100);
+};
+function niceStep(x) {
+  const p = Math.pow(10, Math.floor(Math.log10(x))), f = x / p;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p;
+}
+// rectangle with 4px rounded top corners, square at the baseline
+function barPath(x, y, w, h) {
+  const r = Math.min(4, w / 2, h);
+  return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+}
+
+function histogram(vals, binSize, unitHe, avg, curVal) {
+  const W = 760, H = 250, L = 40, R = 12, T = 30, B = 36;
+  const nb = Math.floor(Math.max(...vals) / binSize) + 1;
+  const counts = new Array(nb).fill(0);
+  vals.forEach(v => counts[Math.floor(v / binSize)]++);
+  const maxC = Math.max(...counts), step = niceStep(maxC / 4), top = Math.ceil(maxC / step) * step;
+  const pw = W - L - R, ph = H - T - B, bw = pw / nb;
+  const y = c => T + ph - c / top * ph;
+  const curBin = curVal == null ? -1 : Math.floor(curVal / binSize);
+  let s = '';
+  for (let t = 0; t <= top; t += step) {
+    s += `<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}" class="grid"/>
+      <text x="${L - 6}" y="${y(t)}" class="ax" text-anchor="end" dominant-baseline="middle">${t}</text>`;
+  }
+  const every = Math.ceil(nb / 10);
+  counts.forEach((c, k) => {
+    const x = L + k * bw + 1, w = bw - 2;
+    if (c > 0) s += `<path d="${barPath(x, y(c), w, T + ph - y(c))}" class="${k === curBin ? 'bar cur' : 'bar'}"/>`;
+    if (k % every === 0) s += `<text x="${L + k * bw}" y="${T + ph + 16}" class="ax" text-anchor="middle">${k * binSize}</text>`;
+    s += `<rect x="${L + k * bw}" y="${T}" width="${bw}" height="${ph}" class="hit" data-bin="${k}" data-count="${c}"
+      data-from="${k * binSize}" data-to="${(k + 1) * binSize - 1}"><title>${k * binSize}–${(k + 1) * binSize - 1} ${unitHe}: ${c} עליות</title></rect>`;
+  });
+  s += `<line x1="${L}" x2="${W - R}" y1="${T + ph}" y2="${T + ph}" class="base"/>`;
+  const ax = L + avg / binSize * bw;
+  s += `<line x1="${ax}" x2="${ax}" y1="${T - 8}" y2="${T + ph}" class="avg"/>
+    <text x="${ax + 4}" y="${T - 12}" class="avg-label">ממוצע ${fmt(avg)}</text>`;
+  if (curBin >= 0) {
+    const cx = L + (curBin + 0.5) * bw;
+    s += `<text x="${cx}" y="${y(counts[curBin]) - 6}" class="cur-label" text-anchor="middle">▼ כאן</text>`;
+  }
+  s += `<text x="${L + pw / 2}" y="${H - 4}" class="ax" text-anchor="middle">אורך העלייה (${unitHe})</text>`;
+  return `<svg class="hist" viewBox="0 0 ${W} ${H}" direction="ltr" role="img"
+    aria-label="היסטוגרמה של אורך העליות ב${unitHe}">${s}</svg>`;
+}
+
+async function renderAliyahStats() {
+  $('#statsTitle').textContent = 'סטטיסטיקה של העליות';
+  const body = $('#statsBody');
+  if (!aliyahData) body.innerHTML = '<p class="where">מחשב…</p>';
+  const data = await computeAliyahData();
+  if (statsTab !== 'stats' || $('#statsView').hidden) return;
+
+  const u = statsUnit, unitHe = u === 'verses' ? 'פסוקים' : 'מילים', binSize = u === 'verses' ? 5 : 50;
+  const vals = data.map(x => x[u]);
+  const sorted = [...vals].sort((a, b) => a - b);
+  const avg = vals.reduce((s, v) => s + v, 0) / vals.length;
+  const median = (sorted[(sorted.length - 1) >> 1] + sorted[sorted.length >> 1]) / 2;
+  const minA = data.reduce((m, x) => (x[u] < m[u] ? x : m)), maxA = data.reduce((m, x) => (x[u] > m[u] ? x : m));
+  const nameOf = x => `${parshiot[x.pid].he} · ${ALIYA_NAMES[x.i]}`;
+  const here = cur && curAliyah >= 0 ? data.find(x => x.pid === cur.id && x.i === curAliyah) : null;
+
+  // parsha totals
+  const ptot = parshiot.map(p => data.filter(x => x.pid === p.id).reduce((s, x) => s + x[u], 0));
+  const pSorted = [...ptot].sort((a, b) => a - b);
+  const maxP = Math.max(...ptot);
+  const weekIds = weekly && weekly.ids ? weekly.ids : [];
+  const readCount = data.filter(x => isRead(x.pid, x.i)).length;
+
+  let html = `<div class="unit-seg seg" id="unitSeg">
+      <button data-unit="verses" class="${u === 'verses' ? 'on' : ''}">לפי פסוקים</button>
+      <button data-unit="words" class="${u === 'words' ? 'on' : ''}">לפי מילים</button>
+    </div>
+    <div class="tiles four">
+      <div class="tile"><b>${fmt(avg)}</b><span>ממוצע ${unitHe} לעלייה</span></div>
+      <div class="tile"><b>${fmt(median)}</b><span>חציון</span></div>
+      <div class="tile"><b>${minA[u]}</b><span>הקצרה ביותר<br>${nameOf(minA)}</span></div>
+      <div class="tile"><b>${maxA[u]}</b><span>הארוכה ביותר<br>${nameOf(maxA)}</span></div>
+    </div>`;
+  if (here) {
+    html += `<p class="where here-line">העלייה שאתה קורא עכשיו (${nameOf(here)}): <b>${here[u]} ${unitHe}</b> –
+      ארוכה מ־${shorterShare(sorted, here[u])}% מהעליות בתורה.</p>`;
+  }
+  html += `<div class="card chart-card">
+      <h3>התפלגות אורך העליות (${data.length} עליות)</h3>
+      ${histogram(vals, binSize, unitHe, avg, here ? here[u] : null)}
+      <p class="info-line" id="histInfo">הקש על עמודה כדי לראות כמה עליות יש בטווח.</p>
+    </div>
+    <div class="card chart-card">
+      <h3>כל הפרשות והעליות</h3>
+      <p class="note" style="margin:0 0 8px">כל שורה היא פרשה, וכל חלק בה הוא עלייה לפי אורכה. נקראו השנה: ${readCount} מתוך ${data.length} עליות.</p>
+      <ul class="legend inline">
+        <li><i style="background:var(--c-done)"></i>נקראה השנה</li>
+        <li><i class="track"></i>טרם נקראה</li>
+        <li><i class="cur-key"></i>העלייה הנוכחית</li>
+      </ul>
+      <p class="info-line" id="mapInfo">הקש על עלייה כדי לראות את הפרטים שלה.</p>
+      <div class="pmap">`;
+  let lastBook = null;
+  for (const p of parshiot) {
+    if (p.book !== lastBook) { html += `<h4>חומש ${p.bookHe}</h4>`; lastBook = p.book; }
+    const segs = data.filter(x => x.pid === p.id).map(x =>
+      `<i class="seg ${isRead(x.pid, x.i) ? 'done' : ''} ${here === x ? 'cur' : ''}" style="flex:${Math.max(x[u], 0.5)} 1 0"
+        data-seg="${x.pid}:${x.i}" title="${ALIYA_NAMES[x.i]}: ${x[u]} ${unitHe}"></i>`).join('');
+    html += `<div class="prow ${weekIds.includes(p.id) ? 'week' : ''}">
+      <span class="pname">${p.he}${weekIds.includes(p.id) ? ' <em>השבוע</em>' : ''}</span>
+      <span class="pbar-wrap"><span class="pbar" style="width:${ptot[p.id] / maxP * 100}%">${segs}</span></span>
+      <span class="plen">${ptot[p.id]}</span>
+    </div>`;
+  }
+  html += `</div></div>`;
+  body.innerHTML = html;
+  body._ctx = { data, sorted, pSorted, ptot, unitHe };
+}
+
+// taps inside the statistics tab
+$('#statsBody').addEventListener('click', e => {
+  if (statsTab !== 'stats') return;
+  const ctx = $('#statsBody')._ctx;
+  const unitBtn = e.target.closest('[data-unit]');
+  if (unitBtn) { statsUnit = unitBtn.dataset.unit; renderAliyahStats(); return; }
+  const bin = e.target.closest('[data-bin]');
+  if (bin && ctx) {
+    const c = +bin.dataset.count;
+    $('#histInfo').textContent = `${bin.dataset.from}–${bin.dataset.to} ${ctx.unitHe}: ${c} עליות (${Math.round(c / ctx.data.length * 100)}%)`;
+    return;
+  }
+  const seg = e.target.closest('[data-seg]');
+  if (seg && ctx) {
+    const [pid, i] = seg.dataset.seg.split(':').map(Number);
+    const p = parshiot[pid], x = ctx.data.find(d => d.pid === pid && d.i === i);
+    const u = statsUnit;
+    document.querySelectorAll('.pmap .seg.sel').forEach(s => s.classList.remove('sel'));
+    seg.classList.add('sel');
+    $('#mapInfo').innerHTML = `<b>פרשת ${p.he} · ${ALIYA_NAMES[i]}</b> (${p.bookHe} ${rangeHe(p, p.aliyot[i])}):
+      ${x.verses} פסוקים, ${x.words} מילים. ארוכה מ־${shorterShare(ctx.sorted, x[u])}% מהעליות.
+      ${isRead(pid, i) ? '✓ נקראה השנה.' : 'טרם נקראה.'}
+      הפרשה כולה: ${ctx.ptot[pid]} ${ctx.unitHe}, ארוכה מ־${shorterShare(ctx.pSorted, ctx.ptot[pid])}% מהפרשות.
+      <button class="go" id="mapOpen">קרא את העלייה</button>`;
+    $('#mapOpen').onclick = async () => {
+      closeStats();
+      await openParsha(pid, p.aliyot[i][0]);
+    };
+  }
+});
+
+document.querySelectorAll('#statsTabs button').forEach(b => b.onclick = () => {
+  statsTab = b.dataset.tab;
+  $('#statsView').scrollTop = 0;
+  renderStats();
+});
