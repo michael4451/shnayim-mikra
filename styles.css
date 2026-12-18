@@ -294,3 +294,22 @@ h3.sec { font-size: 16px; color: var(--muted); margin: 26px 0 8px; font-weight: 
   background: var(--chip); color: var(--accent); font-size: 17px; font-weight: 600;
 }
 .aliyah-nav .nav-next { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+
+/* custom always-visible scroll bar on the right */
+#sbar {
+  position: fixed; right: 0; bottom: calc(10px + env(safe-area-inset-bottom)); top: 120px;
+  width: 26px; z-index: 15; touch-action: none; cursor: pointer;
+}
+#sbar[hidden] { display: none; }
+#sbar::before {
+  content: ''; position: absolute; top: 0; bottom: 0; right: 7px; width: 6px;
+  border-radius: 3px; background: var(--line);
+}
+#sthumb {
+  position: absolute; top: 0; right: 5px; width: 10px; min-height: 48px;
+  border-radius: 5px; background: var(--muted); opacity: .75; transition: width .15s, right .15s;
+}
+#sbar.drag #sthumb { width: 14px; right: 3px; opacity: 1; background: var(--accent); }
+body.in-view #sbar { display: none; }
+html { scrollbar-width: none; }
+html::-webkit-scrollbar { display: none; }

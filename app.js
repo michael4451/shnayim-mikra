@@ -421,10 +421,48 @@ function onScroll() {
   $('#btnTrack').textContent = `✓ ${n}/7`;
   $('#btnTrack').classList.toggle('all', n === 7);
   $('#subtitle').textContent = `${ALIYA_NAMES[ai] || ''} · ${refHe(cur, cv)}`;
+  updateScrollbar();
   const doc = document.documentElement;
   const pct = Math.min(100, Math.max(0, window.scrollY / Math.max(1, doc.scrollHeight - window.innerHeight) * 100));
   $('#progressFill').style.width = pct + '%';
 }
+// ---------- always-visible scroll bar (iPad Safari hides the native one) ----------
+function updateScrollbar() {
+  const bar = $('#sbar'), thumb = $('#sthumb');
+  const top = measureTop();
+  bar.style.top = top + 8 + 'px';
+  const doc = document.documentElement;
+  const max = doc.scrollHeight - window.innerHeight;
+  bar.hidden = max <= 4;
+  if (max <= 4) return;
+  const trackH = bar.clientHeight;
+  const th = Math.max(48, trackH * (window.innerHeight / doc.scrollHeight));
+  thumb.style.height = th + 'px';
+  thumb.style.transform = `translateY(${(trackH - th) * Math.min(1, window.scrollY / max)}px)`;
+}
+(function dragScrollbar() {
+  const bar = $('#sbar');
+  let dragging = false, offset = 0;
+  const scrollFor = clientY => {
+    const r = bar.getBoundingClientRect(), th = $('#sthumb').offsetHeight;
+    const f = Math.min(1, Math.max(0, (clientY - r.top - offset) / Math.max(1, r.height - th)));
+    window.scrollTo({ top: f * (document.documentElement.scrollHeight - window.innerHeight) });
+  };
+  bar.addEventListener('pointerdown', e => {
+    const t = $('#sthumb').getBoundingClientRect();
+    // grab the thumb where touched; tapping the track centers the thumb there
+    offset = e.clientY >= t.top && e.clientY <= t.bottom ? e.clientY - t.top : t.height / 2;
+    dragging = true; bar.classList.add('drag');
+    bar.setPointerCapture(e.pointerId);
+    scrollFor(e.clientY);
+    e.preventDefault();
+  });
+  bar.addEventListener('pointermove', e => { if (dragging) scrollFor(e.clientY); });
+  const end = () => { dragging = false; bar.classList.remove('drag'); };
+  bar.addEventListener('pointerup', end);
+  bar.addEventListener('pointercancel', end);
+})();
+
 let ticking = false;
 window.addEventListener('scroll', () => {
   if (ticking) return;
@@ -588,7 +626,7 @@ $('#btnRefresh').onclick = async () => {
 };
 
 // ---------- start ----------
-window.addEventListener('resize', () => { measureTop(); onScroll(); });
+window.addEventListener('resize', () => { measureTop(); onScroll(); updateScrollbar(); });
 (async function init() {
   if (location.search.includes('r=')) history.replaceState(null, '', location.pathname);
   applySettings();
