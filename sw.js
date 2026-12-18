@@ -1,5 +1,5 @@
 // Offline cache: the whole app and all five books are stored on first visit.
-const VERSION = 'smt-v3';
+const VERSION = 'smt-v4';
 const FILES = [
   './',
   'index.html',

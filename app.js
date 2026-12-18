@@ -408,9 +408,28 @@ if ('serviceWorker' in navigator) {
   });
 }
 
+// ---------- refresh ----------
+// Fetches the latest version: drops the offline copy and the service worker, then reloads.
+// Reading progress and settings (localStorage) are kept. Offline, it only reloads.
+$('#btnRefresh').onclick = async () => {
+  const btn = $('#btnRefresh');
+  btn.classList.add('spin');
+  if (!navigator.onLine) { location.reload(); return; }
+  try {
+    if ('serviceWorker' in navigator) {
+      for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+    }
+    if ('caches' in window) for (const k of await caches.keys()) await caches.delete(k);
+  } catch {}
+  const u = new URL(location.href);
+  u.searchParams.set('r', Date.now());
+  location.replace(u.pathname + u.search);
+};
+
 // ---------- start ----------
 window.addEventListener('resize', () => { measureTop(); onScroll(); });
 (async function init() {
+  if (location.search.includes('r=')) history.replaceState(null, '', location.pathname);
   applySettings();
   try {
     parshiot = await (await fetch('data/parshiot.json')).json();

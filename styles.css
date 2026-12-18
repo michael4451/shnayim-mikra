@@ -231,3 +231,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .aliyot { justify-content: flex-start; }
   #reader { padding-right: 30px; }
 }
+
+#btnRefresh.spin { animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
