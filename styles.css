@@ -379,3 +379,13 @@ html::-webkit-scrollbar { display: none; }
   width: 14px; height: 14px; display: inline-flex; align-items: center; justify-content: center; font-style: normal; }
 .heat-legend.ltr { direction: ltr; }
 .heat-legend.ltr i { background: linear-gradient(to right, rgb(61,154,79), rgb(232,197,71), rgb(209,73,63)); }
+
+.stats-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 16px; }
+.stats-controls .unit-seg { margin: 0; }
+.heat-toggle { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.heat-toggle input { width: 22px; height: 22px; accent-color: var(--accent); }
+.pmap.plain .seg.done { background: var(--c-done); }
+.pmap.plain .seg.done::after { content: none; }
+.pmap.plain .plen { color: var(--text); text-shadow: none; background: var(--chip); }
+.prow .ppos { width: 118px; flex: none; font-size: 12px; color: var(--muted); white-space: nowrap; }
+@media (max-width: 700px) { .prow .ppos { width: 84px; font-size: 11px; } }
