@@ -509,23 +509,71 @@ function weekKey() {
   d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7));
   return d.toISOString().slice(0, 10);
 }
+// Calendar item -> parsha ids (a double parsha gives two ids)
+function idsFromCalendar(j) {
+  const item = j.calendar_items.find(x => x.title.en === 'Parashat Hashavua');
+  if (!item) return null;
+  const m = item.ref.match(/^(\w+) (\d+):(\d+)-(?:(\d+):)?(\d+)$/);
+  if (!m) return null;
+  const s = [+m[2], +m[3]], e = [m[4] ? +m[4] : +m[2], +m[5]];
+  const ids = parshiot.filter(p => p.book === m[1] && cmp(p.range[0], s) >= 0 && cmp(p.range[1], e) <= 0).map(p => p.id);
+  return { ids, name: item.displayValue.he };
+}
+async function fetchCalendar(date) {
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  let q = `diaspora=${settings.diaspora ? 1 : 0}&timezone=${encodeURIComponent(tz)}`;
+  if (date) q += `&year=${date.getFullYear()}&month=${date.getMonth() + 1}&day=${date.getDate()}`;
+  const r = await fetch(`https://www.sefaria.org/api/calendars?${q}`, { cache: 'no-store' });
+  return idsFromCalendar(await r.json());
+}
+// this week's parsha, plus next week's (needed from Shabbat Mincha on)
 async function fetchWeekly() {
   const wk = weekKey();
-  if (weekly && weekly.week === wk && weekly.diaspora === settings.diaspora) return weekly;
+  if (weekly && weekly.week === wk && weekly.diaspora === settings.diaspora && weekly.next) return weekly;
   try {
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const r = await fetch(`https://www.sefaria.org/api/calendars?diaspora=${settings.diaspora ? 1 : 0}&timezone=${encodeURIComponent(tz)}`, { cache: 'no-store' });
-    const j = await r.json();
-    const item = j.calendar_items.find(x => x.title.en === 'Parashat Hashavua');
-    if (!item) return weekly;
-    const m = item.ref.match(/^(\w+) (\d+):(\d+)-(?:(\d+):)?(\d+)$/);
-    const bookKey = m[1];
-    const s = [+m[2], +m[3]], e = [m[4] ? +m[4] : +m[2], +m[5]];
-    const ids = parshiot.filter(p => p.book === bookKey && cmp(p.range[0], s) >= 0 && cmp(p.range[1], e) <= 0).map(p => p.id);
-    weekly = { week: wk, diaspora: settings.diaspora, ids, name: item.displayValue.he };
+    const now = await fetchCalendar(null);
+    if (!now) return weekly;
+    const sun = new Date(wk + 'T12:00:00'); sun.setDate(sun.getDate() + 1);
+    let next = null;
+    try { next = await fetchCalendar(sun); } catch {}
+    weekly = { week: wk, diaspora: settings.diaspora, ids: now.ids, name: now.name, next };
     store.set('weekly', weekly);
   } catch { /* offline: keep what we had */ }
   return weekly;
+}
+
+// ---------- when a parsha may be read ----------
+// A parsha may be read from Mincha of the Shabbat before it. Mincha gedola = solar noon + 30 minutes,
+// computed for Jerusalem (Israel setting) or the time zone's standard meridian (diaspora). Approximate.
+function minchaGedola(day) {
+  const y = day.getFullYear();
+  const stdOffset = Math.max(new Date(y, 0, 1).getTimezoneOffset(), new Date(y, 6, 1).getTimezoneOffset());
+  const lon = settings.diaspora ? -stdOffset / 4 : 35.2137;
+  const doy = Math.round((Date.UTC(y, day.getMonth(), day.getDate()) - Date.UTC(y, 0, 0)) / 864e5);
+  const B = 2 * Math.PI * (doy - 81) / 365;
+  const eot = 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B);
+  const noonUtcMin = 720 - 4 * lon - eot;
+  return new Date(Date.UTC(y, day.getMonth(), day.getDate()) + (noonUtcMin + 30) * 60000);
+}
+const hhmm = d => d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+// Highest parsha id that may already be read (null if unknown).
+function allowedMax() {
+  if (!weekly || !weekly.ids || !weekly.ids.length) return null;
+  let max = Math.max(...weekly.ids);
+  const nextMax = weekly.next && weekly.next.ids.length ? Math.max(...weekly.next.ids) : max + 1;
+  const now = new Date();
+  if (weekly.week !== weekKey()) max = nextMax; // saved data is from last week (offline)
+  else if (now.getDay() === 6 && now >= minchaGedola(now)) max = nextMax;
+  if (max >= 52) max = 53; // וזאת הברכה, read on Simchat Torah
+  return max;
+}
+// When the next locked parsha opens: { name, when }
+function nextUnlock() {
+  if (!weekly || !weekly.next || weekly.week !== weekKey()) return null;
+  const sat = new Date(weekly.week + 'T12:00:00');
+  const at = minchaGedola(sat);
+  if (new Date() >= at) return null;
+  return { name: weekly.next.name, at };
 }
 
 // ---------- panels ----------
@@ -551,6 +599,16 @@ function renderList() {
     wEl.append(s);
   }
 
+  const amax = allowedMax();
+  const nu = nextUnlock();
+  if (amax != null && amax < parshiot.length - 1) {
+    const n = document.createElement('p');
+    n.className = 'note lock-note';
+    n.textContent = 'פרשות באפור עדיין לא הותרו לקריאה: מותר לקרוא פרשה רק ממנחה של השבת שלפניה.' +
+      (nu ? ` פרשת ${nu.name} תותר בשבת ${nu.at.toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric' })} בערך מ־${hhmm(nu.at)} (מנחה גדולה).` : '');
+    wEl.append(n);
+  }
+
   const groups = [];
   for (const p of parshiot) {
     let g = groups.find(g => g.book === p.book);
@@ -561,13 +619,19 @@ function renderList() {
     g.items.map(p => {
       const n = doneCount(p.id);
       const isWeek = wk && wk.ids.includes(p.id);
-      return `<button data-pid="${p.id}" class="${cur && cur.id === p.id ? 'active' : ''} ${n === 7 ? 'complete' : ''}">
+      const locked = amax != null && p.id > amax;
+      return `<button data-pid="${p.id}" class="${cur && cur.id === p.id ? 'active' : ''} ${n === 7 ? 'complete' : ''} ${locked ? 'locked' : ''}">
         ${isWeek ? '<span class="badge">השבוע</span>' : ''}
-        <span class="n">${p.he}</span><span class="p">${n === 7 ? 'הושלם ✓' : n ? `${n}/7 עליות` : ''}</span>
+        <span class="n">${p.he}</span><span class="p">${locked ? 'טרם הותרה' : n === 7 ? 'הושלם ✓' : n ? `${n}/7 עליות` : ''}</span>
       </button>`;
     }).join('') + '</div></div>').join('');
   $('#parshaList').querySelectorAll('button[data-pid]').forEach(b => b.onclick = () => {
-    closePanels(); openParsha(+b.dataset.pid);
+    const pid = +b.dataset.pid;
+    if (b.classList.contains('locked')) {
+      toast(`פרשת ${parshiot[pid].he} עדיין לא הותרה לקריאה.`, 'פתח בכל זאת', () => { closePanels(); openParsha(pid); }, 6000);
+      return;
+    }
+    closePanels(); openParsha(pid);
   });
 }
 

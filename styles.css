@@ -392,3 +392,8 @@ html::-webkit-scrollbar { display: none; }
 .prow .prank { width: 28px; flex: none; text-align: center; font-size: 13px; font-weight: 700; color: var(--muted);
   background: var(--chip); border-radius: 8px; padding: 2px 0; }
 .prow .prank:empty { visibility: hidden; }
+
+/* parshiot not yet allowed to be read */
+.grid button.locked { opacity: .4; background: var(--line); filter: grayscale(1); }
+.grid button.locked .p { color: var(--muted); }
+.lock-note { margin: 10px 2px 0; }
