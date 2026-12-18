@@ -1,5 +1,5 @@
 // Offline cache: the whole app and all five books are stored on first visit.
-const VERSION = 'smt-v2';
+const VERSION = 'smt-v3';
 const FILES = [
   './',
   'index.html',
@@ -19,7 +19,7 @@ const FILES = [
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -37,7 +37,7 @@ self.addEventListener('fetch', e => {
   const shell = /\/(index\.html|app\.js|styles\.css)?$/.test(url.pathname);
   if (shell) {
     e.respondWith(
-      fetch(e.request).then(r => {
+      fetch(e.request, { cache: 'no-cache' }).then(r => {
         const copy = r.clone();
         caches.open(VERSION).then(c => c.put(e.request, copy));
         return r;
