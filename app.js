@@ -20,6 +20,7 @@ if (!settings.sv || settings.sv < 2) { settings.teamim = false; settings.sv = 2;
 // Reading fonts. The first four are bundled (work offline everywhere); the rest are built into the iPad.
 const FONTS = [
   { id: 'noto-serif', he: 'נוטו סריף', css: "'Noto Serif Hebrew'" },
+  { id: 'ezra', he: 'עזרא (כמו בחומש)', css: "'Ezra SIL'" },
   { id: 'frank', he: 'פרנק־רוהל', css: "'Frank Ruhl Libre'" },
   { id: 'david', he: 'דוד', css: "'David Libre'" },
   { id: 'noto-sans', he: 'נוטו סנס', css: "'Noto Sans Hebrew'" },
