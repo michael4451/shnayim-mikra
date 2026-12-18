@@ -1,7 +1,6 @@
 'use strict';
 
 const ALIYA_NAMES = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שביעי'];
-const STALE_MS = 60 * 24 * 3600 * 1000; // progress older than ~2 months starts fresh
 
 // ---------- storage ----------
 const store = {
@@ -60,9 +59,114 @@ const loadBook = key => (books[key] ||= fetch(`data/${key}.json`).then(r => {
   return r.json();
 }));
 
+// ---------- yearly cycle (starts on Simchat Torah, 22 Tishrei) ----------
+const hebFmt = new Intl.DateTimeFormat('en-u-ca-hebrew', { year: 'numeric', month: 'long', day: 'numeric' });
+function hebParts(d) { const o = {}; for (const x of hebFmt.formatToParts(d)) o[x.type] = x.value; return o; }
+function hebYear(y) {
+  let n = y % 1000, s = '';
+  while (n >= 400) { s += 'ת'; n -= 400; }
+  s += heb(n);
+  return s.length > 1 ? s.slice(0, -1) + '״' + s.slice(-1) : s + '׳';
+}
+let cycleCache = null;
+function cycle() {
+  const today = new Date().toDateString();
+  if (cycleCache && cycleCache.day === today) return cycleCache;
+  const d = new Date(); d.setHours(12, 0, 0, 0);
+  for (let i = 0; i < 400; i++) {
+    const h = hebParts(d);
+    if (/^Tishri/.test(h.month) && +h.day === 22) {
+      const start = new Date(d); start.setHours(0, 0, 0, 0);
+      return (cycleCache = { day: today, start: start.getTime(), year: +h.year, label: hebYear(+h.year) });
+    }
+    d.setDate(d.getDate() - 1);
+  }
+  return (cycleCache = { day: today, start: 0, year: 0, label: '' });
+}
+// Number of aliyot marked as read this year in a parsha.
+function doneCount(pid) {
+  const pr = progress[pid];
+  return pr && (pr.t || 0) >= cycle().start ? pr.done.filter(Boolean).length : 0;
+}
+// Parshiot before this week's parsha (this year) that are not fully read.
+function deficit() {
+  const w = weekly;
+  if (!w || !w.ids || !w.ids.length) return null;
+  const first = Math.min(...w.ids);
+  const past = parshiot.filter(p => p.id < first && p.id !== 53);
+  return {
+    past,
+    owed: past.filter(p => doneCount(p.id) < 7),
+    thisWeek: w.ids.map(id => parshiot[id]),
+    current: w.week === weekKey(),
+  };
+}
+function markComplete(pid, val = true) {
+  const pr = prog(pid);
+  pr.done.fill(val); pr.t = Date.now();
+  saveProgress();
+  if (cur && cur.id === pid) { lastSaved = null; onScroll(); }
+  updateStatsBtn();
+}
+function updateStatsBtn() {
+  const d = deficit();
+  const b = $('#btnStats');
+  const n = d ? d.owed.length : 0;
+  b.textContent = n ? `חוב: ${n}` : 'התקדמות';
+  b.classList.toggle('warn', n > 0);
+}
+function miniBar(pid) {
+  const pr = progress[pid], ok = pr && (pr.t || 0) >= cycle().start;
+  return '<span class="mini">' + [0, 1, 2, 3, 4, 5, 6].map(i => `<i class="${ok && pr.done[i] ? 'on' : ''}"></i>`).join('') + '</span>';
+}
+function renderStats() {
+  const c = cycle(), d = deficit();
+  $('#statsTitle').textContent = c.label ? `מעקב התקדמות · שנת ${c.label}` : 'מעקב התקדמות';
+  const total = parshiot.filter(p => doneCount(p.id) === 7).length;
+  const row = (p, week) => {
+    const n = doneCount(p.id);
+    return `<div class="debt-row ${n === 7 ? 'ok' : ''}">
+      <div class="info"><b>${p.he}</b> <span>${n === 7 ? 'הושלמה ✓' : n ? `${n}/7 עליות` : 'לא התחלת'}</span>${miniBar(p.id)}</div>
+      <button class="go" data-read="${p.id}">${n ? 'המשך' : 'קרא'}</button>
+      ${n < 7 ? `<button class="go" data-complete="${p.id}">✓ הושלמה</button>` : ''}
+    </div>`;
+  };
+  let html = '';
+  if (!d) {
+    html = '<p class="where">פרשת השבוע עדיין לא ידועה. יש להתחבר לאינטרנט פעם אחת כדי לחשב את החוב.</p>';
+  } else {
+    const weekN = d.thisWeek.reduce((s, p) => s + doneCount(p.id), 0);
+    html += `<div class="stat-cards">
+      <div class="stat ${d.owed.length ? 'warn' : 'good'}"><b>${d.owed.length}</b><span>פרשות בחוב</span></div>
+      <div class="stat"><b>${weekN}/${7 * d.thisWeek.length}</b><span>עליות בפרשת השבוע</span></div>
+      <div class="stat"><b>${total}</b><span>פרשות הושלמו השנה</span></div>
+    </div>
+    <div class="bar-total"><div style="width:${Math.round(total / 54 * 100)}%"></div></div>
+    <p class="note" style="margin-top:6px">${total} מתוך 54 פרשות במחזור השנה${d.current ? '' : ' · לפי פרשת השבוע האחרונה שנשמרה'}</p>
+    <h3 class="sec">פרשת השבוע</h3>${d.thisWeek.map(p => row(p, true)).join('')}
+    <h3 class="sec">חוב להשלמה${d.owed.length ? ` (${d.owed.length})` : ''}</h3>`;
+    if (d.owed.length) {
+      html += d.owed.map(p => row(p)).join('');
+      html += `<div class="track-actions"><button id="statsAllPast" class="textbtn">סמן את כל הפרשות הקודמות כהושלמו</button></div>`;
+    } else {
+      html += '<p class="where good-msg">אין חוב – כל הפרשות עד השבוע הושלמו. כל הכבוד!</p>';
+    }
+  }
+  const body = $('#statsBody');
+  body.innerHTML = html;
+  body.querySelectorAll('[data-read]').forEach(b => b.onclick = () => { closePanels(); openParsha(+b.dataset.read); });
+  body.querySelectorAll('[data-complete]').forEach(b => b.onclick = () => { markComplete(+b.dataset.complete); renderStats(); });
+  const all = $('#statsAllPast');
+  if (all) all.onclick = () => {
+    if (!confirm(`לסמן ${d.owed.length} פרשות כהושלמו?`)) return;
+    d.owed.forEach(p => markComplete(p.id));
+    renderStats();
+  };
+}
+
 function prog(pid) {
   let p = progress[pid];
-  if (!p || Date.now() - (p.t || 0) > STALE_MS) {
+  if (!p || (p.t || 0) < cycle().start) {
     p = progress[pid] = { done: [false, false, false, false, false, false, false], last: null, t: Date.now() };
   }
   return p;
@@ -188,6 +292,7 @@ function setDone(i, val) {
   const pr = prog(cur.id);
   pr.done[i] = val; pr.t = Date.now();
   saveProgress(); lastSaved = null; onScroll();
+  updateStatsBtn();
   if (!$('#trackPanel').hidden) renderTracker();
   if (val && pr.done.every(Boolean)) toast(`סיימת את פרשת ${cur.he}! ✓`);
 }
@@ -327,6 +432,15 @@ function renderList() {
     wEl.innerHTML = `<button>פרשת השבוע: ${wk.name}</button>`;
     wEl.firstChild.onclick = () => { closePanels(); openParsha(wk.ids[0]); };
   } else wEl.innerHTML = '';
+  const d = deficit();
+  const owedIds = new Set(d ? d.owed.map(p => p.id) : []);
+  if (d) {
+    const s = document.createElement('button');
+    s.className = 'summary' + (d.owed.length ? ' warn' : '');
+    s.textContent = d.owed.length ? `מעקב התקדמות · ${d.owed.length} פרשות בחוב ←` : 'מעקב התקדמות · אין חוב ✓';
+    s.onclick = () => { closePanels(); renderStats(); openPanel('#statsPanel'); };
+    wEl.append(s);
+  }
 
   const groups = [];
   for (const p of parshiot) {
@@ -336,13 +450,12 @@ function renderList() {
   }
   $('#parshaList').innerHTML = groups.map(g => `<div class="book-group"><h3>חומש ${g.he}</h3><div class="grid">` +
     g.items.map(p => {
-      const pr = progress[p.id];
-      const fresh = pr && Date.now() - (pr.t || 0) <= STALE_MS;
-      const n = fresh ? pr.done.filter(Boolean).length : 0;
+      const n = doneCount(p.id);
       const isWeek = wk && wk.ids.includes(p.id);
-      return `<button data-pid="${p.id}" class="${cur && cur.id === p.id ? 'active' : ''} ${n === 7 ? 'complete' : ''}">
+      const isOwed = owedIds.has(p.id);
+      return `<button data-pid="${p.id}" class="${cur && cur.id === p.id ? 'active' : ''} ${n === 7 ? 'complete' : ''} ${isOwed ? 'owed' : ''}">
         ${isWeek ? '<span class="badge">השבוע</span>' : ''}
-        <span class="n">${p.he}</span><span class="p">${n === 7 ? 'הושלם ✓' : n ? `${n}/7 עליות` : ''}</span>
+        <span class="n">${p.he}</span><span class="p">${n === 7 ? 'הושלם ✓' : n ? `${n}/7 עליות` : isOwed ? 'בחוב' : ''}</span>
       </button>`;
     }).join('') + '</div></div>').join('');
   $('#parshaList').querySelectorAll('button[data-pid]').forEach(b => b.onclick = () => {
@@ -355,6 +468,12 @@ $('#btnList').onclick = async () => {
   const before = JSON.stringify(weekly);
   await fetchWeekly();
   if (JSON.stringify(weekly) !== before) renderList();
+};
+$('#btnStats').onclick = async () => {
+  renderStats(); openPanel('#statsPanel');
+  const before = JSON.stringify(weekly);
+  await fetchWeekly();
+  if (JSON.stringify(weekly) !== before) { renderStats(); updateStatsBtn(); }
 };
 $('#btnTrack').onclick = () => { if (!cur) return; renderTracker(); openPanel('#trackPanel'); };
 $('#trackContinue').onclick = () => { closePanels(); resumePoint(prog(cur.id)); };
@@ -441,9 +560,11 @@ window.addEventListener('resize', () => { measureTop(); onScroll(); });
   let pid = state.pid;
   if (pid == null) pid = w && w.ids.length ? w.ids[0] : 0;
   await openParsha(pid);
+  updateStatsBtn();
   wake();
   // A new week started and the reader is on a different parsha: offer to switch.
   const wk = await fetchWeekly();
+  updateStatsBtn();
   if (wk && wk.ids.length && !wk.ids.includes(state.pid) && store.get('offeredWeek') !== wk.week) {
     store.set('offeredWeek', wk.week);
     toast(`פרשת השבוע: ${wk.name}`, 'מעבר', () => openParsha(wk.ids[0]), 9000);
