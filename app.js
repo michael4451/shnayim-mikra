@@ -269,9 +269,11 @@ document.querySelectorAll('#themeSeg button').forEach(b => b.classList.toggle('o
   meta.content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
 }
 
+let topH = -1;
 function measureTop() {
   const h = $('#topbar').getBoundingClientRect().height;
-  document.documentElement.style.setProperty('--topH', h + 'px');
+  // writing the CSS variable restyles the whole page, so only do it when it really changed
+  if (h !== topH) { topH = h; document.documentElement.style.setProperty('--topH', h + 'px'); }
   return h;
 }
 
@@ -329,6 +331,7 @@ async function openParsha(pid, target, { smooth = false } = {}) {
 
   const reader = $('#reader');
   reader.innerHTML = html.join('');
+  lastUiKey = null; lastSaved = null;
   verseEls = [];
   // "finished" moves on to the next aliyah; tapping again un-marks
   reader.querySelectorAll('.aliyah-end').forEach(b => b.onclick = () => {
@@ -388,7 +391,7 @@ function resumePoint(pr, smooth = true) {
 function setDone(i, val) {
   const pr = prog(cur.id);
   pr.done[i] = val; pr.t = Date.now();
-  saveProgress(); lastSaved = null; onScroll();
+  saveProgress(); lastSaved = null; lastUiKey = null; onScroll();
   updateStatsBtn();
   if (!$('#trackPanel').hidden) renderTracker();
   if (val && pr.done.every(Boolean)) toast(`סיימת את פרשת ${cur.he}! ✓`);
@@ -429,7 +432,10 @@ function topVerseIndex() {
   return ans;
 }
 
-let lastSaved = null;
+let lastSaved = null, lastUiKey = null, saveTimer = 0, sbarDragging = false;
+const setText = (el, t) => { if (el && el.textContent !== t) el.textContent = t; };
+window.addEventListener('pagehide', () => saveProgress());
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveProgress(); });
 function onScroll() {
   if (!cur || !verseEls.length) return;
   const idx = topVerseIndex();
@@ -443,67 +449,95 @@ function onScroll() {
   if (key !== lastSaved) {
     lastSaved = key;
     pr.last = cv; pr.lastA = ai; pr.t = Date.now();
-    saveProgress();
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveProgress, 400); // don't write storage on every scroll frame
+    setText($('#subtitle'), `${ALIYA_NAMES[ai] || ''} · ${refHe(cur, cv)}`);
   }
 
   if (ai !== curAliyah) {
     curAliyah = ai;
     const btn = $(`#aliyot button[data-i="${ai}"]`);
-    if (btn) btn.scrollIntoView({ inline: 'center', block: 'nearest' });
+    if (btn && !sbarDragging) btn.scrollIntoView({ inline: 'center', block: 'nearest' });
   }
-  $('#aliyot').querySelectorAll('button').forEach((b, i) => {
-    b.classList.toggle('current', i === ai);
-    b.classList.toggle('done', !!pr.done[i]);
-  });
-  document.querySelectorAll('.aliyah-end').forEach(b => {
-    const i = +b.dataset.i, d = !!pr.done[i];
-    b.classList.toggle('done', d);
-    b.textContent = d ? `✓ קראתי את ${ALIYA_NAMES[i]}` : `סיימתי את ${ALIYA_NAMES[i]} – סמן כנקרא`;
-  });
-  const n = pr.done.filter(Boolean).length;
-  $('#btnTrack').textContent = `✓ ${n}/7`;
-  $('#btnTrack').classList.toggle('all', n === 7);
-  $('#subtitle').textContent = `${ALIYA_NAMES[ai] || ''} · ${refHe(cur, cv)}`;
-  updateScrollbar();
+  // touch the DOM only when something actually changed
+  const uiKey = cur.id + '|' + ai + '|' + pr.done.map(Number).join('');
+  if (uiKey !== lastUiKey) {
+    lastUiKey = uiKey;
+    $('#aliyot').querySelectorAll('button').forEach((b, i) => {
+      b.classList.toggle('current', i === ai);
+      b.classList.toggle('done', !!pr.done[i]);
+    });
+    document.querySelectorAll('.aliyah-end').forEach(b => {
+      const i = +b.dataset.i, d = !!pr.done[i];
+      b.classList.toggle('done', d);
+      setText(b, d ? `✓ קראתי את ${ALIYA_NAMES[i]}` : `סיימתי את ${ALIYA_NAMES[i]} – סמן כנקרא`);
+    });
+    const n = pr.done.filter(Boolean).length;
+    setText($('#btnTrack'), `✓ ${n}/7`);
+    $('#btnTrack').classList.toggle('all', n === 7);
+  }
+  if (!sbarDragging) updateScrollbar();
   const doc = document.documentElement;
   const pct = Math.min(100, Math.max(0, window.scrollY / Math.max(1, doc.scrollHeight - window.innerHeight) * 100));
   $('#progressFill').style.width = pct + '%';
 }
 // ---------- always-visible scroll bar (iPad Safari hides the native one) ----------
+const sbar = { top: -1, th: -1, trackH: 0 };
 function updateScrollbar() {
   const bar = $('#sbar'), thumb = $('#sthumb');
-  const top = measureTop();
-  bar.style.top = top + 8 + 'px';
+  const top = measureTop() + 8;
+  if (top !== sbar.top) { sbar.top = top; bar.style.top = top + 'px'; }
   const doc = document.documentElement;
   const max = doc.scrollHeight - window.innerHeight;
-  bar.hidden = max <= 4;
-  if (max <= 4) return;
-  const trackH = bar.clientHeight;
-  const th = Math.max(48, trackH * (window.innerHeight / doc.scrollHeight));
-  thumb.style.height = th + 'px';
-  thumb.style.transform = `translateY(${(trackH - th) * Math.min(1, window.scrollY / max)}px)`;
+  const hide = max <= 4;
+  if (bar.hidden !== hide) bar.hidden = hide;
+  if (hide) return;
+  sbar.trackH = bar.clientHeight;
+  const th = Math.round(Math.max(48, sbar.trackH * (window.innerHeight / doc.scrollHeight)));
+  if (th !== sbar.th) { sbar.th = th; thumb.style.height = th + 'px'; }
+  placeThumb(Math.min(1, window.scrollY / max));
+}
+function placeThumb(f) {
+  $('#sthumb').style.transform = `translate3d(0,${((sbar.trackH - sbar.th) * f).toFixed(1)}px,0)`;
 }
 (function dragScrollbar() {
   const bar = $('#sbar');
-  let dragging = false, offset = 0;
-  const scrollFor = clientY => {
-    const r = bar.getBoundingClientRect(), th = $('#sthumb').offsetHeight;
-    const f = Math.min(1, Math.max(0, (clientY - r.top - offset) / Math.max(1, r.height - th)));
-    window.scrollTo({ top: f * (document.documentElement.scrollHeight - window.innerHeight) });
+  let offset = 0, pendingY = null, raf = 0, maxScroll = 0, rTop = 0, range = 1;
+  // one scroll per screen frame, and the thumb follows the finger directly
+  const frame = () => {
+    raf = 0;
+    if (pendingY == null) return;
+    const f = Math.min(1, Math.max(0, (pendingY - rTop - offset) / range));
+    pendingY = null;
+    placeThumb(f);
+    window.scrollTo(0, Math.round(f * maxScroll));
   };
+  const queue = y => { pendingY = y; if (!raf) raf = requestAnimationFrame(frame); };
   bar.addEventListener('pointerdown', e => {
-    const t = $('#sthumb').getBoundingClientRect();
+    updateScrollbar();
+    const r = bar.getBoundingClientRect(), t = $('#sthumb').getBoundingClientRect();
+    rTop = r.top; range = Math.max(1, r.height - t.height);
+    maxScroll = document.documentElement.scrollHeight - window.innerHeight;
     // grab the thumb where touched; tapping the track centers the thumb there
     offset = e.clientY >= t.top && e.clientY <= t.bottom ? e.clientY - t.top : t.height / 2;
-    dragging = true; bar.classList.add('drag');
+    sbarDragging = true; bar.classList.add('drag');
     bar.setPointerCapture(e.pointerId);
-    scrollFor(e.clientY);
+    queue(e.clientY);
     e.preventDefault();
   });
-  bar.addEventListener('pointermove', e => { if (dragging) scrollFor(e.clientY); });
-  const end = () => { dragging = false; bar.classList.remove('drag'); };
+  bar.addEventListener('pointermove', e => {
+    if (!sbarDragging) return;
+    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    queue((evs.length ? evs[evs.length - 1] : e).clientY);
+  });
+  const end = () => {
+    if (!sbarDragging) return;
+    sbarDragging = false; bar.classList.remove('drag');
+    requestAnimationFrame(() => onScroll());
+  };
   bar.addEventListener('pointerup', end);
   bar.addEventListener('pointercancel', end);
+  bar.addEventListener('lostpointercapture', end);
 })();
 
 let ticking = false;

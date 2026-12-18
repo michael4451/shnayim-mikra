@@ -303,7 +303,8 @@ h3.sec { font-size: 16px; color: var(--muted); margin: 26px 0 8px; font-weight: 
 /* custom always-visible scroll bar on the right */
 #sbar {
   position: fixed; right: 0; bottom: calc(10px + env(safe-area-inset-bottom)); top: 120px;
-  width: 26px; z-index: 15; touch-action: none; cursor: pointer;
+  width: 30px; z-index: 15; touch-action: none; cursor: pointer;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
 #sbar[hidden] { display: none; }
 #sbar::before {
@@ -313,6 +314,7 @@ h3.sec { font-size: 16px; color: var(--muted); margin: 26px 0 8px; font-weight: 
 #sthumb {
   position: absolute; top: 0; right: 5px; width: 10px; min-height: 48px;
   border-radius: 5px; background: var(--muted); opacity: .75; transition: width .15s, right .15s;
+  will-change: transform;
 }
 #sbar.drag #sthumb { width: 14px; right: 3px; opacity: 1; background: var(--accent); }
 body.in-view #sbar { display: none; }
