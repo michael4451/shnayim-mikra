@@ -24,6 +24,7 @@
       <div id="title" class="title">טוען…</div>
       <div id="subtitle" class="subtitle"></div>
     </div>
+    <button id="btnTrack" class="trackbtn" aria-label="מעקב עליות">✓ 0/7</button>
     <button id="btnSettings" class="iconbtn" aria-label="הגדרות">⚙︎</button>
   </div>
   <nav id="aliyot" class="aliyot" aria-label="עליות"></nav>
@@ -41,6 +42,24 @@
     </div>
     <div id="weekly" class="weekly"></div>
     <div id="parshaList"></div>
+  </div>
+</div>
+
+<!-- Aliyah tracker -->
+<div id="trackPanel" class="panel" hidden>
+  <div class="panel-card">
+    <div class="panel-head">
+      <h2>מעקב עליות</h2>
+      <button class="iconbtn close" data-close aria-label="סגירה">✕</button>
+    </div>
+    <p id="trackWhere" class="where"></p>
+    <button id="trackContinue" class="primary"></button>
+    <div id="trackList"></div>
+    <div class="track-actions">
+      <button id="trackAll" class="textbtn">סמן הכל</button>
+      <button id="trackNone" class="textbtn">נקה הכל</button>
+    </div>
+    <p class="note">סמן ✓ את העליות שקראת. בפתיחת הפרשה הקריאה תמשיך מהעלייה הראשונה שלא סומנה.</p>
   </div>
 </div>
 

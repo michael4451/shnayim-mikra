@@ -118,7 +118,7 @@ async function openParsha(pid, target, { smooth = false } = {}) {
     if (!chap || v > chap.length) { c++; v = 1; continue; }
     const startIdx = p.aliyot.findIndex(a => a[0][0] === c && a[0][1] === v);
     if (startIdx !== -1) {
-      if (ai >= 0) html.push(`</div><button class="aliyah-end" data-i="${ai}">סוף ${ALIYA_NAMES[ai]}</button>`);
+      if (ai >= 0) html.push(`</div><div class="aliyah-end-wrap"><button class="aliyah-end" data-i="${ai}"></button></div>`);
       ai = startIdx;
       const a = p.aliyot[ai];
       html.push(`<div class="aliyah-mark" id="aliyah-${ai}"><span>${ALIYA_NAMES[ai]}</span><span class="ref">${rangeHe(p, a)}</span></div><div class="aliyah-body">`);
@@ -132,7 +132,7 @@ async function openParsha(pid, target, { smooth = false } = {}) {
       `<p class="m">${mm}</p><p class="m m2">${mm}</p><p class="t">${esc(t)}</p></div>`);
     v++;
   }
-  html.push(`</div><button class="aliyah-end" data-i="${ai}">סוף ${ALIYA_NAMES[ai]}</button>`);
+  html.push(`</div><div class="aliyah-end-wrap"><button class="aliyah-end" data-i="${ai}"></button></div>`);
   const next = parshiot[pid + 1];
   html.push(`<section class="parsha-end" id="parshaEnd">
     <h2>סוף פרשת ${p.he}</h2>
@@ -145,9 +145,7 @@ async function openParsha(pid, target, { smooth = false } = {}) {
   reader.innerHTML = html.join('');
   verseEls = [...reader.querySelectorAll('.verse')];
   aliyaStarts = p.aliyot.map(a => verseEls.findIndex(el => +el.dataset.c === a[0][0] && +el.dataset.v === a[0][1]));
-  reader.querySelectorAll('.aliyah-end').forEach(b => b.onclick = () => {
-    const i = +b.dataset.i; pr.done[i] = !pr.done[i]; pr.t = Date.now(); saveProgress(); lastSaved = null; onScroll();
-  });
+  reader.querySelectorAll('.aliyah-end').forEach(b => b.onclick = () => setDone(+b.dataset.i, !pr.done[+b.dataset.i]));
   if (next) $('#nextParsha').onclick = () => openParsha(pid + 1);
 
   // aliyah chips
@@ -160,35 +158,65 @@ async function openParsha(pid, target, { smooth = false } = {}) {
   curAliyah = -1;
   measureTop();
 
-  const goal = target || pr.last;
   requestAnimationFrame(() => {
-    if (goal) scrollToVerse(goal, false);
-    else window.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' });
+    if (target) scrollToVerse(target, false);
+    else resumePoint(pr, false);
     onScroll();
   });
 }
 
 function scrollToVerse(cv, smooth = true) {
-  markJump();
   const el = document.getElementById(`v-${cv[0]}-${cv[1]}`);
   if (!el) return;
   const top = el.getBoundingClientRect().top + window.scrollY - measureTop() - 8;
   window.scrollTo({ top: Math.max(0, top), behavior: smooth ? 'smooth' : 'auto' });
 }
-let jumping = false, jumpTimer;
-// While a programmatic (smooth) scroll runs, don't treat passing aliyot as "read".
-// The jump ends 500ms after the last scroll event.
-function markJump() {
-  jumping = true;
-  clearTimeout(jumpTimer);
-  jumpTimer = setTimeout(() => { jumping = false; curAliyah = -2; onScroll(); }, 500);
+// ---------- aliyah tracking (marked by the reader) ----------
+function firstUnread(pr) { return pr.done.findIndex(d => !d); }
+
+// Where to continue: the first aliyah not marked as read.
+// If the last saved spot is inside that aliyah, continue from that exact verse.
+function resumePoint(pr, smooth = true) {
+  const u = firstUnread(pr);
+  if (u === -1) { if (pr.last) scrollToVerse(pr.last, smooth); else window.scrollTo({ top: 0 }); return; }
+  if (pr.last && pr.lastA === u) { scrollToVerse(pr.last, smooth); return; }
+  if (u === 0) { window.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' }); return; }
+  jumpAliyah(u, smooth);
 }
-function jumpAliyah(i) {
-  markJump();
+
+function setDone(i, val) {
+  const pr = prog(cur.id);
+  pr.done[i] = val; pr.t = Date.now();
+  saveProgress(); lastSaved = null; onScroll();
+  if (!$('#trackPanel').hidden) renderTracker();
+  if (val && pr.done.every(Boolean)) toast(`סיימת את פרשת ${cur.he}! ✓`);
+}
+
+function renderTracker() {
+  const p = cur, pr = prog(p.id);
+  const u = firstUnread(pr);
+  const el = verseEls[topVerseIndex()];
+  const here = el ? +el.dataset.a : -1;
+  $('#trackWhere').textContent = u === -1
+    ? `כל העליות בפרשת ${p.he} מסומנות כנקראו.`
+    : `העלייה הבאה לקריאה: ${ALIYA_NAMES[u]} (${rangeHe(p, p.aliyot[u])})`;
+  $('#trackContinue').hidden = u === -1;
+  $('#trackContinue').textContent = u === -1 ? '' : `המשך ל${ALIYA_NAMES[u]} ←`;
+  $('#trackList').innerHTML = p.aliyot.map((a, i) => `
+    <div class="track-row ${pr.done[i] ? 'done' : ''} ${i === u ? 'next' : ''}">
+      <button class="check" data-i="${i}" aria-pressed="${!!pr.done[i]}" aria-label="סימון ${ALIYA_NAMES[i]} כנקרא">${pr.done[i] ? '✓' : ''}</button>
+      <div class="info"><b>${ALIYA_NAMES[i]}</b> <span>${rangeHe(p, a)}</span>
+        ${i === here ? '<em>אתה כאן</em>' : ''}${i === u && i !== here ? '<em class="nx">הבאה</em>' : ''}</div>
+      <button class="go" data-go="${i}">מעבר</button>
+    </div>`).join('');
+  $('#trackList').querySelectorAll('.check').forEach(b => b.onclick = () => setDone(+b.dataset.i, !pr.done[+b.dataset.i]));
+  $('#trackList').querySelectorAll('.go').forEach(b => b.onclick = () => { closePanels(); jumpAliyah(+b.dataset.go); });
+}
+function jumpAliyah(i, smooth = true) {
   const el = document.getElementById('aliyah-' + i);
   if (!el) return;
   const top = el.getBoundingClientRect().top + window.scrollY - measureTop() - 4;
-  window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+  window.scrollTo({ top: Math.max(0, top), behavior: smooth ? 'smooth' : 'auto' });
 }
 
 // Finds the verse currently at the top of the reading area.
@@ -213,21 +241,12 @@ function onScroll() {
   const ai = +el.dataset.a;
   const pr = prog(cur.id);
 
-  // An aliyah counts as read when the reader scrolls on from it into the next one
-  // (not when jumping with the aliyah buttons); reaching the end banner completes the last.
-  if (!jumping && curAliyah >= 0 && ai === curAliyah + 1 && !pr.done[curAliyah]) { pr.done[curAliyah] = true; lastSaved = null; }
-  const end = $('#parshaEnd');
-  if (!jumping && ai === 6 && end && end.getBoundingClientRect().top < window.innerHeight - 40 && !pr.done[6]) {
-    pr.done[6] = true; lastSaved = null;
-  }
 
   const key = cv.join(':');
   if (key !== lastSaved) {
     lastSaved = key;
-    pr.last = cv; pr.t = Date.now();
+    pr.last = cv; pr.lastA = ai; pr.t = Date.now();
     saveProgress();
-    document.querySelectorAll('.verse.here').forEach(e => e.classList.remove('here'));
-    el.classList.add('here');
   }
 
   if (ai !== curAliyah) {
@@ -240,10 +259,13 @@ function onScroll() {
     b.classList.toggle('done', !!pr.done[i]);
   });
   document.querySelectorAll('.aliyah-end').forEach(b => {
-    const d = !!pr.done[+b.dataset.i];
+    const i = +b.dataset.i, d = !!pr.done[i];
     b.classList.toggle('done', d);
-    b.textContent = `סוף ${ALIYA_NAMES[+b.dataset.i]}` + (d ? ' ✓' : ' · סימון כנקרא');
+    b.textContent = d ? `✓ קראתי את ${ALIYA_NAMES[i]}` : `סיימתי את ${ALIYA_NAMES[i]} – סמן כנקרא`;
   });
+  const n = pr.done.filter(Boolean).length;
+  $('#btnTrack').textContent = `✓ ${n}/7`;
+  $('#btnTrack').classList.toggle('all', n === 7);
   $('#subtitle').textContent = `${ALIYA_NAMES[ai] || ''} · ${refHe(cur, cv)}`;
   const doc = document.documentElement;
   const pct = Math.min(100, Math.max(0, window.scrollY / Math.max(1, doc.scrollHeight - window.innerHeight) * 100));
@@ -251,7 +273,6 @@ function onScroll() {
 }
 let ticking = false;
 window.addEventListener('scroll', () => {
-  if (jumping) markJump();
   if (ticking) return;
   ticking = true;
   requestAnimationFrame(() => { ticking = false; onScroll(); });
@@ -335,6 +356,10 @@ $('#btnList').onclick = async () => {
   await fetchWeekly();
   if (JSON.stringify(weekly) !== before) renderList();
 };
+$('#btnTrack').onclick = () => { if (!cur) return; renderTracker(); openPanel('#trackPanel'); };
+$('#trackContinue').onclick = () => { closePanels(); resumePoint(prog(cur.id)); };
+$('#trackAll').onclick = () => { const pr = prog(cur.id); pr.done.fill(true); setDone(6, true); };
+$('#trackNone').onclick = () => { const pr = prog(cur.id); pr.done.fill(false); setDone(0, false); };
 $('#btnSettings').onclick = () => { openPanel('#settingsPanel'); updateOfflineStatus(); };
 $('#fontMinus').onclick = () => { settings.fontSize = Math.max(16, settings.fontSize - 2); saveSettings(); applySettings(); rerender(); };
 $('#fontPlus').onclick = () => { settings.fontSize = Math.min(56, settings.fontSize + 2); saveSettings(); applySettings(); rerender(); };
