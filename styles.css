@@ -284,3 +284,13 @@ h3.sec { font-size: 16px; color: var(--muted); margin: 26px 0 8px; font-weight: 
   .view-bar .spacer { display: none; }
   .backbtn { width: auto; padding: 0 12px; }
 }
+
+/* one aliyah at a time */
+.aliyah-sec[hidden] { display: none; }
+.aliyah-sec .aliyah-mark { margin-top: 6px; }
+.aliyah-nav { display: flex; justify-content: space-between; gap: 12px; margin: 22px 0 10px; font-family: var(--ui); }
+.aliyah-nav button {
+  min-height: 48px; padding: 0 20px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--chip); color: var(--accent); font-size: 17px; font-weight: 600;
+}
+.aliyah-nav .nav-next { background: var(--accent); color: var(--bg); border-color: var(--accent); }

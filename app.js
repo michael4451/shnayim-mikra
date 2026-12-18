@@ -101,13 +101,6 @@ function deficit() {
     current: w.week === weekKey(),
   };
 }
-function markComplete(pid, val = true) {
-  const pr = prog(pid);
-  pr.done.fill(val); pr.t = Date.now();
-  saveProgress();
-  if (cur && cur.id === pid) { lastSaved = null; onScroll(); }
-  updateStatsBtn();
-}
 function updateStatsBtn() { /* the header button stays neutral */ }
 function miniBar(pid) {
   const pr = progress[pid], ok = pr && (pr.t || 0) >= cycle().start;
@@ -159,7 +152,6 @@ function renderStats() {
     return `<div class="debt-row ${n === 7 ? 'ok' : ''}">
       <div class="info"><b>${p.he}</b> <span>${n === 7 ? 'הושלמה ✓' : n ? `${n}/7 עליות` : 'לא התחלת'}</span>${miniBar(p.id)}</div>
       <button class="go" data-read="${p.id}">${n === 7 ? 'פתח' : n ? 'המשך' : 'קרא'}</button>
-      ${n < 7 ? `<button class="go" data-complete="${p.id}">✓ הושלמה</button>` : ''}
     </div>`;
   };
   let html = '';
@@ -195,7 +187,6 @@ function renderStats() {
     <h3 class="sec">נשאר להשלים${owed ? ` (${owed})` : ''}</h3>`;
     if (owed) {
       html += '<div class="list">' + d.owed.map(row).join('') + '</div>';
-      html += `<div class="track-actions"><button id="statsAllPast" class="textbtn">סמן את כל הפרשות הקודמות כהושלמו</button></div>`;
     } else {
       html += '<p class="where good-msg">כל הפרשות עד השבוע הושלמו. כל הכבוד!</p>';
     }
@@ -205,13 +196,6 @@ function renderStats() {
   const body = $('#statsBody');
   body.innerHTML = html;
   body.querySelectorAll('[data-read]').forEach(b => b.onclick = () => { closeStats(); openParsha(+b.dataset.read); });
-  body.querySelectorAll('[data-complete]').forEach(b => b.onclick = () => { markComplete(+b.dataset.complete); renderStats(); });
-  const all = $('#statsAllPast');
-  if (all) all.onclick = () => {
-    if (!confirm(`לסמן ${d.owed.length} פרשות כהושלמו?`)) return;
-    d.owed.forEach(p => markComplete(p.id));
-    renderStats();
-  };
 }
 
 function prog(pid) {
@@ -225,7 +209,6 @@ function prog(pid) {
 // ---------- reader ----------
 let cur = null;          // current parsha
 let verseEls = [];       // verse elements in order
-let aliyaStarts = [];    // index into verseEls where each aliyah starts
 let curAliyah = -1;
 
 function applySettings() {
@@ -258,11 +241,24 @@ async function openParsha(pid, target, { smooth = false } = {}) {
 
   const tm = settings.teamim ? s => s : stripTeamim;
   const html = [];
-  html.push(`<section class="parsha-head">
+  const head = `<section class="parsha-head">
     <div class="book">חומש ${p.bookHe}</div>
     <h1>פרשת ${p.he}</h1>
     <div class="range">${p.bookHe} ${rangeHe(p, p.range)}</div>
-  </section>`);
+  </section>`;
+  const next = parshiot[pid + 1];
+  const tail = `<section class="parsha-end" id="parshaEnd">
+    <h2>סוף פרשת ${p.he}</h2>
+    <div class="range">${p.bookHe} ${rangeHe(p, p.range)}</div>
+    ${p.id === 11 || p.id === 22 || p.id === 32 || p.id === 42 || p.id === 53 ? '<div class="chazak">חזק חזק ונתחזק</div>' : ''}
+    ${next ? `<button class="next-btn" id="nextParsha">לפרשת ${next.he} ←</button>` : ''}
+  </section>`;
+  // closes the open aliyah: end-of-aliyah button, prev/next navigation, and the parsha end after the last one
+  const closeAliyah = i => `</div><div class="aliyah-end-wrap"><button class="aliyah-end" data-i="${i}"></button></div>
+    <div class="aliyah-nav">
+      ${i > 0 ? `<button class="nav-prev" data-to="${i - 1}">→ ${ALIYA_NAMES[i - 1]}</button>` : '<span></span>'}
+      ${i < 6 ? `<button class="nav-next" data-to="${i + 1}">${ALIYA_NAMES[i + 1]} ←</button>` : '<span></span>'}
+    </div>${i === 6 ? tail : ''}</section>`;
 
   let ai = -1;
   let c = p.range[0][0], v = p.range[0][1];
@@ -272,10 +268,10 @@ async function openParsha(pid, target, { smooth = false } = {}) {
     if (!chap || v > chap.length) { c++; v = 1; continue; }
     const startIdx = p.aliyot.findIndex(a => a[0][0] === c && a[0][1] === v);
     if (startIdx !== -1) {
-      if (ai >= 0) html.push(`</div><div class="aliyah-end-wrap"><button class="aliyah-end" data-i="${ai}"></button></div>`);
+      if (ai >= 0) html.push(closeAliyah(ai));
       ai = startIdx;
       const a = p.aliyot[ai];
-      html.push(`<div class="aliyah-mark" id="aliyah-${ai}"><span>${ALIYA_NAMES[ai]}</span><span class="ref">${rangeHe(p, a)}</span></div><div class="aliyah-body">`);
+      html.push(`<section class="aliyah-sec" data-i="${ai}" hidden>${ai === 0 ? head : ''}<div class="aliyah-mark" id="aliyah-${ai}"><span>${ALIYA_NAMES[ai]}</span><span class="ref">${rangeHe(p, a)}</span></div><div class="aliyah-body">`);
     }
     if (v === 1 || first) html.push(`<div class="chapter">פרק ${heb(c)}</div>`);
     first = false;
@@ -286,20 +282,18 @@ async function openParsha(pid, target, { smooth = false } = {}) {
       `<p class="m">${mm}</p><p class="m m2">${mm}</p><p class="t">${esc(t)}</p></div>`);
     v++;
   }
-  html.push(`</div><div class="aliyah-end-wrap"><button class="aliyah-end" data-i="${ai}"></button></div>`);
-  const next = parshiot[pid + 1];
-  html.push(`<section class="parsha-end" id="parshaEnd">
-    <h2>סוף פרשת ${p.he}</h2>
-    <div class="range">${p.bookHe} ${rangeHe(p, p.range)}</div>
-    ${p.id === 11 || p.id === 22 || p.id === 32 || p.id === 42 || p.id === 53 ? '<div class="chazak">חזק חזק ונתחזק</div>' : ''}
-    ${next ? `<button class="next-btn" id="nextParsha">לפרשת ${next.he} ←</button>` : ''}
-  </section>`);
+  html.push(closeAliyah(ai));
 
   const reader = $('#reader');
   reader.innerHTML = html.join('');
-  verseEls = [...reader.querySelectorAll('.verse')];
-  aliyaStarts = p.aliyot.map(a => verseEls.findIndex(el => +el.dataset.c === a[0][0] && +el.dataset.v === a[0][1]));
-  reader.querySelectorAll('.aliyah-end').forEach(b => b.onclick = () => setDone(+b.dataset.i, !pr.done[+b.dataset.i]));
+  verseEls = [];
+  // "finished" moves on to the next aliyah; tapping again un-marks
+  reader.querySelectorAll('.aliyah-end').forEach(b => b.onclick = () => {
+    const i = +b.dataset.i, val = !pr.done[i];
+    setDone(i, val);
+    if (val && i < 6) showAliyah(i + 1);
+  });
+  reader.querySelectorAll('.aliyah-nav button').forEach(b => b.onclick = () => showAliyah(+b.dataset.to));
   if (next) $('#nextParsha').onclick = () => openParsha(pid + 1);
 
   // aliyah chips
@@ -312,16 +306,27 @@ async function openParsha(pid, target, { smooth = false } = {}) {
   curAliyah = -1;
   measureTop();
 
-  requestAnimationFrame(() => {
-    if (target) scrollToVerse(target, false);
-    else resumePoint(pr, false);
-    onScroll();
-  });
+  // show the right aliyah right away (not in requestAnimationFrame, which pauses in background tabs)
+  if (target) scrollToVerse(target, false);
+  else resumePoint(pr, false);
+  onScroll();
 }
 
+// Only one aliyah is on screen at a time; scrolling stays inside it.
+function showAliyah(i, toTop = true) {
+  const secs = document.querySelectorAll('.aliyah-sec');
+  if (!secs.length) return;
+  secs.forEach(s => (s.hidden = +s.dataset.i !== i));
+  const sec = document.querySelector(`.aliyah-sec[data-i="${i}"]`);
+  verseEls = [...sec.querySelectorAll('.verse')];
+  if (toTop) window.scrollTo({ top: 0 });
+  onScroll();
+}
 function scrollToVerse(cv, smooth = true) {
   const el = document.getElementById(`v-${cv[0]}-${cv[1]}`);
   if (!el) return;
+  const sec = el.closest('.aliyah-sec');
+  if (sec && sec.hidden) { showAliyah(+sec.dataset.i, false); smooth = false; }
   const top = el.getBoundingClientRect().top + window.scrollY - measureTop() - 8;
   window.scrollTo({ top: Math.max(0, top), behavior: smooth ? 'smooth' : 'auto' });
 }
@@ -332,10 +337,9 @@ function firstUnread(pr) { return pr.done.findIndex(d => !d); }
 // If the last saved spot is inside that aliyah, continue from that exact verse.
 function resumePoint(pr, smooth = true) {
   const u = firstUnread(pr);
-  if (u === -1) { if (pr.last) scrollToVerse(pr.last, smooth); else window.scrollTo({ top: 0 }); return; }
+  if (u === -1) { if (pr.last) scrollToVerse(pr.last, smooth); else showAliyah(0); return; }
   if (pr.last && pr.lastA === u) { scrollToVerse(pr.last, smooth); return; }
-  if (u === 0) { window.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' }); return; }
-  jumpAliyah(u, smooth);
+  showAliyah(u);
 }
 
 function setDone(i, val) {
@@ -367,12 +371,7 @@ function renderTracker() {
   $('#trackList').querySelectorAll('.check').forEach(b => b.onclick = () => setDone(+b.dataset.i, !pr.done[+b.dataset.i]));
   $('#trackList').querySelectorAll('.go').forEach(b => b.onclick = () => { closePanels(); jumpAliyah(+b.dataset.go); });
 }
-function jumpAliyah(i, smooth = true) {
-  const el = document.getElementById('aliyah-' + i);
-  if (!el) return;
-  const top = el.getBoundingClientRect().top + window.scrollY - measureTop() - 4;
-  window.scrollTo({ top: Math.max(0, top), behavior: smooth ? 'smooth' : 'auto' });
-}
+function jumpAliyah(i) { showAliyah(i); }
 
 // Finds the verse currently at the top of the reading area.
 function topVerseIndex() {
@@ -521,7 +520,6 @@ $('#btnStats').onclick = openStats;
 $('#statsBack').onclick = closeStats;
 $('#btnTrack').onclick = () => { if (!cur) return; renderTracker(); openPanel('#trackPanel'); };
 $('#trackContinue').onclick = () => { closePanels(); resumePoint(prog(cur.id)); };
-$('#trackAll').onclick = () => { const pr = prog(cur.id); pr.done.fill(true); setDone(6, true); };
 $('#trackNone').onclick = () => { const pr = prog(cur.id); pr.done.fill(false); setDone(0, false); };
 $('#btnSettings').onclick = () => { openPanel('#settingsPanel'); updateOfflineStatus(); };
 $('#fontMinus').onclick = () => { settings.fontSize = Math.max(16, settings.fontSize - 2); saveSettings(); applySettings(); rerender(); };
