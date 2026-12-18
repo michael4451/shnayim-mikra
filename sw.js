@@ -1,5 +1,5 @@
 // Offline cache: the whole app and all five books are stored on first visit.
-const VERSION = 'smt-v16';
+const VERSION = 'smt-v17';
 const FILES = [
   './',
   'index.html',
@@ -7,7 +7,7 @@ const FILES = [
   'app.js',
   'stats.js',
   'manifest.webmanifest',
-  'fonts/NotoSerifHebrew.woff2',
+  'fonts/NotoSerifHebrew.woff2', 'fonts/FrankRuhlLibre.woff2', 'fonts/DavidLibre-400.woff2', 'fonts/DavidLibre-700.woff2', 'fonts/NotoSansHebrew.woff2',
   'icons/icon-192.png',
   'icons/icon-512.png',
   'icons/apple-touch-icon.png',

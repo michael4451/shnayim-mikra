@@ -5,6 +5,10 @@
   font-display: swap;
   unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F;
 }
+@font-face { font-family: 'Frank Ruhl Libre'; src: url(fonts/FrankRuhlLibre.woff2) format('woff2'); font-weight: 300 900; font-display: swap; unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F; }
+@font-face { font-family: 'David Libre'; src: url(fonts/DavidLibre-400.woff2) format('woff2'); font-weight: 400; font-display: swap; unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F; }
+@font-face { font-family: 'David Libre'; src: url(fonts/DavidLibre-700.woff2) format('woff2'); font-weight: 500 900; font-display: swap; unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F; }
+@font-face { font-family: 'Noto Sans Hebrew'; src: url(fonts/NotoSansHebrew.woff2) format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F; }
 
 :root {
   --bg: #fdfcf8;
@@ -397,3 +401,12 @@ html::-webkit-scrollbar { display: none; }
 .grid button.locked { opacity: .4; background: var(--line); filter: grayscale(1); }
 .grid button.locked .p { color: var(--muted); }
 .lock-note { margin: 10px 2px 0; }
+
+/* font picker */
+.row.col { flex-direction: column; align-items: stretch; gap: 8px; }
+.font-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.font-grid button { border: 1.5px solid var(--line); background: var(--chip); color: var(--text); border-radius: 12px;
+  padding: 8px 6px; display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; }
+.font-grid button.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.font-grid .sample { font-size: 22px; line-height: 1.5; }
+.font-grid .fname { font-size: 12px; color: var(--muted); font-family: system-ui, sans-serif; }

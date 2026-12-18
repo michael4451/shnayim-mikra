@@ -8,12 +8,25 @@ const store = {
   set(k, v) { try { localStorage.setItem('smt:' + k, JSON.stringify(v)); } catch {} },
 };
 const settings = Object.assign(
-  { fontSize: 28, theme: 'light', teamim: true, layout: 'blocks', diaspora: false, wake: true },
+  { fontSize: 28, theme: 'light', teamim: false, font: 'noto-serif', layout: 'blocks', diaspora: false, wake: true },
   store.get('settings', {})
 );
 const progress = store.get('progress', {}); // pid -> { done: [7 bools], last: [c,v], t: timestamp }
 const state = store.get('state', { pid: null });
 const saveSettings = () => store.set('settings', settings);
+// settings version 2: te'amim are off by default (also for settings saved before)
+if (!settings.sv || settings.sv < 2) { settings.teamim = false; settings.sv = 2; saveSettings(); }
+
+// Reading fonts. The first four are bundled (work offline everywhere); the rest are built into the iPad.
+const FONTS = [
+  { id: 'noto-serif', he: 'נוטו סריף', css: "'Noto Serif Hebrew'" },
+  { id: 'frank', he: 'פרנק־רוהל', css: "'Frank Ruhl Libre'" },
+  { id: 'david', he: 'דוד', css: "'David Libre'" },
+  { id: 'noto-sans', he: 'נוטו סנס', css: "'Noto Sans Hebrew'" },
+  { id: 'times', he: 'טיימס (של האייפד)', css: "'Times New Roman'" },
+  { id: 'peninim', he: 'פנינים (של האייפד)', css: "'New Peninim MT'" },
+  { id: 'arial', he: 'אריאל (של האייפד)', css: "'Arial Hebrew'" },
+];
 const saveProgress = () => store.set('progress', progress);
 const saveState = () => store.set('state', state);
 
@@ -237,10 +250,16 @@ let curAliyah = -1;
 function applySettings() {
   document.documentElement.dataset.theme = settings.theme;
   document.documentElement.style.setProperty('--font', settings.fontSize + 'px');
+  const f = FONTS.find(x => x.id === settings.font) || FONTS[0];
+  document.documentElement.style.setProperty('--hebrew', `${f.css}, 'Noto Serif Hebrew', 'Times New Roman', serif`);
+  document.querySelectorAll('#fontGrid button').forEach(b => b.classList.toggle('on', b.dataset.font === f.id));
   document.body.classList.toggle('no-teamim', !settings.teamim);
   $('#reader').classList.toggle('flow', settings.layout === 'flow');
   $('#fontVal').textContent = settings.fontSize;
-  document.querySelectorAll('#themeSeg button').forEach(b => b.classList.toggle('on', b.dataset.theme === settings.theme));
+  $('#fontGrid').innerHTML = FONTS.map(f => `<button data-font="${f.id}" style="font-family:${f.css}, 'Noto Serif Hebrew', serif">
+  <span class="sample">וַיֹּאמֶר אֱלֹהִים</span><span class="fname">${f.he}</span></button>`).join('');
+$('#fontGrid').querySelectorAll('button').forEach(b => b.onclick = () => { settings.font = b.dataset.font; saveSettings(); applySettings(); rerender(); });
+document.querySelectorAll('#themeSeg button').forEach(b => b.classList.toggle('on', b.dataset.theme === settings.theme));
   document.querySelectorAll('#layoutSeg button').forEach(b => b.classList.toggle('on', b.dataset.layout === settings.layout));
   $('#optTeamim').checked = settings.teamim;
   $('#optWake').checked = settings.wake;
