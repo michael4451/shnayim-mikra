@@ -1,0 +1,401 @@
+'use strict';
+
+const ALIYA_NAMES = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שביעי'];
+const STALE_MS = 60 * 24 * 3600 * 1000; // progress older than ~2 months starts fresh
+
+// ---------- storage ----------
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('smt:' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('smt:' + k, JSON.stringify(v)); } catch {} },
+};
+const settings = Object.assign(
+  { fontSize: 28, theme: 'light', teamim: true, layout: 'blocks', diaspora: false, wake: true },
+  store.get('settings', {})
+);
+const progress = store.get('progress', {}); // pid -> { done: [7 bools], last: [c,v], t: timestamp }
+const state = store.get('state', { pid: null });
+const saveSettings = () => store.set('settings', settings);
+const saveProgress = () => store.set('progress', progress);
+const saveState = () => store.set('state', state);
+
+// ---------- helpers ----------
+const $ = s => document.querySelector(s);
+const cmp = (a, b) => a[0] - b[0] || a[1] - b[1];
+function heb(n) {
+  const ones = ['', 'א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח', 'ט'];
+  const tens = ['', 'י', 'כ', 'ל', 'מ', 'נ', 'ס', 'ע', 'פ', 'צ'];
+  const hund = ['', 'ק', 'ר', 'ש', 'ת'];
+  let s = '';
+  if (n >= 100) { s += hund[Math.floor(n / 100)]; n %= 100; }
+  if (n === 15) return s + 'טו';
+  if (n === 16) return s + 'טז';
+  return s + tens[Math.floor(n / 10)] + ones[n % 10];
+}
+const refHe = (p, cv) => `${p.bookHe} ${heb(cv[0])}, ${heb(cv[1])}`;
+const rangeHe = (p, r) => `${heb(r[0][0])}, ${heb(r[0][1])} – ${heb(r[1][0])}, ${heb(r[1][1])}`;
+const stripTeamim = s => s.replace(/[\u0591-\u05AF\u05BD]/g, '').replace(/<small>׀<\/small>/g, '');
+function esc(s) { return s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); }
+
+let toastTimer;
+function toast(msg, btnText, onClick, ms = 5000) {
+  const t = $('#toast');
+  t.innerHTML = '';
+  t.append(document.createTextNode(msg));
+  if (btnText) {
+    const b = document.createElement('button');
+    b.textContent = btnText;
+    b.onclick = () => { t.hidden = true; onClick(); };
+    t.append(b);
+  }
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.hidden = true), ms);
+}
+
+// ---------- data ----------
+let parshiot = [];
+const books = {};
+const loadBook = key => (books[key] ||= fetch(`data/${key}.json`).then(r => {
+  if (!r.ok) throw new Error('load ' + key);
+  return r.json();
+}));
+
+function prog(pid) {
+  let p = progress[pid];
+  if (!p || Date.now() - (p.t || 0) > STALE_MS) {
+    p = progress[pid] = { done: [false, false, false, false, false, false, false], last: null, t: Date.now() };
+  }
+  return p;
+}
+
+// ---------- reader ----------
+let cur = null;          // current parsha
+let verseEls = [];       // verse elements in order
+let aliyaStarts = [];    // index into verseEls where each aliyah starts
+let curAliyah = -1;
+
+function applySettings() {
+  document.documentElement.dataset.theme = settings.theme;
+  document.documentElement.style.setProperty('--font', settings.fontSize + 'px');
+  document.body.classList.toggle('no-teamim', !settings.teamim);
+  $('#reader').classList.toggle('flow', settings.layout === 'flow');
+  $('#fontVal').textContent = settings.fontSize;
+  document.querySelectorAll('#themeSeg button').forEach(b => b.classList.toggle('on', b.dataset.theme === settings.theme));
+  document.querySelectorAll('#layoutSeg button').forEach(b => b.classList.toggle('on', b.dataset.layout === settings.layout));
+  $('#optTeamim').checked = settings.teamim;
+  $('#optWake').checked = settings.wake;
+  $('#optDiaspora').checked = settings.diaspora;
+  const meta = document.querySelector('meta[name=theme-color]');
+  meta.content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+}
+
+function measureTop() {
+  const h = $('#topbar').getBoundingClientRect().height;
+  document.documentElement.style.setProperty('--topH', h + 'px');
+  return h;
+}
+
+async function openParsha(pid, target, { smooth = false } = {}) {
+  const p = parshiot[pid];
+  const book = await loadBook(p.book);
+  cur = p;
+  state.pid = pid; saveState();
+  const pr = prog(pid);
+
+  const tm = settings.teamim ? s => s : stripTeamim;
+  const html = [];
+  html.push(`<section class="parsha-head">
+    <div class="book">חומש ${p.bookHe}</div>
+    <h1>פרשת ${p.he}</h1>
+    <div class="range">${p.bookHe} ${rangeHe(p, p.range)}</div>
+  </section>`);
+
+  let ai = -1;
+  let c = p.range[0][0], v = p.range[0][1];
+  let first = true;
+  while (cmp([c, v], p.range[1]) <= 0) {
+    const chap = book[c - 1];
+    if (!chap || v > chap.length) { c++; v = 1; continue; }
+    const startIdx = p.aliyot.findIndex(a => a[0][0] === c && a[0][1] === v);
+    if (startIdx !== -1) {
+      if (ai >= 0) html.push(`</div><button class="aliyah-end" data-i="${ai}">סוף ${ALIYA_NAMES[ai]}</button>`);
+      ai = startIdx;
+      const a = p.aliyot[ai];
+      html.push(`<div class="aliyah-mark" id="aliyah-${ai}"><span>${ALIYA_NAMES[ai]}</span><span class="ref">${rangeHe(p, a)}</span></div><div class="aliyah-body">`);
+    }
+    if (v === 1 || first) html.push(`<div class="chapter">פרק ${heb(c)}</div>`);
+    first = false;
+    const [m, t] = chap[v - 1];
+    const mm = tm(m);
+    html.push(`<div class="verse" id="v-${c}-${v}" data-c="${c}" data-v="${v}" data-a="${ai}">` +
+      `<span class="vnum">${heb(v)}</span>` +
+      `<p class="m">${mm}</p><p class="m m2">${mm}</p><p class="t">${esc(t)}</p></div>`);
+    v++;
+  }
+  html.push(`</div><button class="aliyah-end" data-i="${ai}">סוף ${ALIYA_NAMES[ai]}</button>`);
+  const next = parshiot[pid + 1];
+  html.push(`<section class="parsha-end" id="parshaEnd">
+    <h2>סוף פרשת ${p.he}</h2>
+    <div class="range">${p.bookHe} ${rangeHe(p, p.range)}</div>
+    ${p.id === 11 || p.id === 22 || p.id === 32 || p.id === 42 || p.id === 53 ? '<div class="chazak">חזק חזק ונתחזק</div>' : ''}
+    ${next ? `<button class="next-btn" id="nextParsha">לפרשת ${next.he} ←</button>` : ''}
+  </section>`);
+
+  const reader = $('#reader');
+  reader.innerHTML = html.join('');
+  verseEls = [...reader.querySelectorAll('.verse')];
+  aliyaStarts = p.aliyot.map(a => verseEls.findIndex(el => +el.dataset.c === a[0][0] && +el.dataset.v === a[0][1]));
+  reader.querySelectorAll('.aliyah-end').forEach(b => b.onclick = () => {
+    const i = +b.dataset.i; pr.done[i] = !pr.done[i]; pr.t = Date.now(); saveProgress(); lastSaved = null; onScroll();
+  });
+  if (next) $('#nextParsha').onclick = () => openParsha(pid + 1);
+
+  // aliyah chips
+  const nav = $('#aliyot');
+  nav.innerHTML = p.aliyot.map((a, i) => `<button data-i="${i}">${ALIYA_NAMES[i]}</button>`).join('');
+  nav.querySelectorAll('button').forEach(b => b.onclick = () => jumpAliyah(+b.dataset.i));
+
+  $('#title').textContent = `פרשת ${p.he}`;
+  document.title = `פרשת ${p.he} · שניים מקרא ואחד תרגום`;
+  curAliyah = -1;
+  measureTop();
+
+  const goal = target || pr.last;
+  requestAnimationFrame(() => {
+    if (goal) scrollToVerse(goal, false);
+    else window.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' });
+    onScroll();
+  });
+}
+
+function scrollToVerse(cv, smooth = true) {
+  markJump();
+  const el = document.getElementById(`v-${cv[0]}-${cv[1]}`);
+  if (!el) return;
+  const top = el.getBoundingClientRect().top + window.scrollY - measureTop() - 8;
+  window.scrollTo({ top: Math.max(0, top), behavior: smooth ? 'smooth' : 'auto' });
+}
+let jumping = false, jumpTimer;
+// While a programmatic (smooth) scroll runs, don't treat passing aliyot as "read".
+// The jump ends 500ms after the last scroll event.
+function markJump() {
+  jumping = true;
+  clearTimeout(jumpTimer);
+  jumpTimer = setTimeout(() => { jumping = false; curAliyah = -2; onScroll(); }, 500);
+}
+function jumpAliyah(i) {
+  markJump();
+  const el = document.getElementById('aliyah-' + i);
+  if (!el) return;
+  const top = el.getBoundingClientRect().top + window.scrollY - measureTop() - 4;
+  window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+}
+
+// Finds the verse currently at the top of the reading area.
+function topVerseIndex() {
+  // first verse whose bottom is still below the top bar (i.e. the first visible verse)
+  const line = measureTop() + 12;
+  let lo = 0, hi = verseEls.length - 1, ans = verseEls.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const r = verseEls[mid].getBoundingClientRect();
+    if (r.bottom > line) { ans = mid; hi = mid - 1; } else lo = mid + 1;
+  }
+  return ans;
+}
+
+let lastSaved = null;
+function onScroll() {
+  if (!cur || !verseEls.length) return;
+  const idx = topVerseIndex();
+  const el = verseEls[idx];
+  const cv = [+el.dataset.c, +el.dataset.v];
+  const ai = +el.dataset.a;
+  const pr = prog(cur.id);
+
+  // An aliyah counts as read when the reader scrolls on from it into the next one
+  // (not when jumping with the aliyah buttons); reaching the end banner completes the last.
+  if (!jumping && curAliyah >= 0 && ai === curAliyah + 1 && !pr.done[curAliyah]) { pr.done[curAliyah] = true; lastSaved = null; }
+  const end = $('#parshaEnd');
+  if (!jumping && ai === 6 && end && end.getBoundingClientRect().top < window.innerHeight - 40 && !pr.done[6]) {
+    pr.done[6] = true; lastSaved = null;
+  }
+
+  const key = cv.join(':');
+  if (key !== lastSaved) {
+    lastSaved = key;
+    pr.last = cv; pr.t = Date.now();
+    saveProgress();
+    document.querySelectorAll('.verse.here').forEach(e => e.classList.remove('here'));
+    el.classList.add('here');
+  }
+
+  if (ai !== curAliyah) {
+    curAliyah = ai;
+    const btn = $(`#aliyot button[data-i="${ai}"]`);
+    if (btn) btn.scrollIntoView({ inline: 'center', block: 'nearest' });
+  }
+  $('#aliyot').querySelectorAll('button').forEach((b, i) => {
+    b.classList.toggle('current', i === ai);
+    b.classList.toggle('done', !!pr.done[i]);
+  });
+  document.querySelectorAll('.aliyah-end').forEach(b => {
+    const d = !!pr.done[+b.dataset.i];
+    b.classList.toggle('done', d);
+    b.textContent = `סוף ${ALIYA_NAMES[+b.dataset.i]}` + (d ? ' ✓' : ' · סימון כנקרא');
+  });
+  $('#subtitle').textContent = `${ALIYA_NAMES[ai] || ''} · ${refHe(cur, cv)}`;
+  const doc = document.documentElement;
+  const pct = Math.min(100, Math.max(0, window.scrollY / Math.max(1, doc.scrollHeight - window.innerHeight) * 100));
+  $('#progressFill').style.width = pct + '%';
+}
+let ticking = false;
+window.addEventListener('scroll', () => {
+  if (jumping) markJump();
+  if (ticking) return;
+  ticking = true;
+  requestAnimationFrame(() => { ticking = false; onScroll(); });
+}, { passive: true });
+
+// Re-render keeping the reader at the same verse (after font/layout change).
+async function rerender() {
+  if (!cur) return;
+  const el = verseEls[topVerseIndex()];
+  const cv = el ? [+el.dataset.c, +el.dataset.v] : null;
+  await openParsha(cur.id, cv);
+}
+
+// ---------- parsha of the week ----------
+let weekly = store.get('weekly', null); // { date, diaspora, ids: [] }
+function weekKey() {
+  // the Shabbat that ends this week (Saturday date), local time
+  const d = new Date();
+  d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7));
+  return d.toISOString().slice(0, 10);
+}
+async function fetchWeekly() {
+  const wk = weekKey();
+  if (weekly && weekly.week === wk && weekly.diaspora === settings.diaspora) return weekly;
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const r = await fetch(`https://www.sefaria.org/api/calendars?diaspora=${settings.diaspora ? 1 : 0}&timezone=${encodeURIComponent(tz)}`, { cache: 'no-store' });
+    const j = await r.json();
+    const item = j.calendar_items.find(x => x.title.en === 'Parashat Hashavua');
+    if (!item) return weekly;
+    const m = item.ref.match(/^(\w+) (\d+):(\d+)-(?:(\d+):)?(\d+)$/);
+    const bookKey = m[1];
+    const s = [+m[2], +m[3]], e = [m[4] ? +m[4] : +m[2], +m[5]];
+    const ids = parshiot.filter(p => p.book === bookKey && cmp(p.range[0], s) >= 0 && cmp(p.range[1], e) <= 0).map(p => p.id);
+    weekly = { week: wk, diaspora: settings.diaspora, ids, name: item.displayValue.he };
+    store.set('weekly', weekly);
+  } catch { /* offline: keep what we had */ }
+  return weekly;
+}
+
+// ---------- panels ----------
+function openPanel(id) { $(id).hidden = false; }
+function closePanels() { document.querySelectorAll('.panel').forEach(p => (p.hidden = true)); }
+document.querySelectorAll('.panel').forEach(p => p.addEventListener('click', e => {
+  if (e.target === p || e.target.closest('[data-close]')) closePanels();
+}));
+
+function renderList() {
+  const wk = weekly && weekly.week === weekKey() ? weekly : null;
+  const wEl = $('#weekly');
+  if (wk && wk.ids.length) {
+    wEl.innerHTML = `<button>פרשת השבוע: ${wk.name}</button>`;
+    wEl.firstChild.onclick = () => { closePanels(); openParsha(wk.ids[0]); };
+  } else wEl.innerHTML = '';
+
+  const groups = [];
+  for (const p of parshiot) {
+    let g = groups.find(g => g.book === p.book);
+    if (!g) groups.push(g = { book: p.book, he: p.bookHe, items: [] });
+    g.items.push(p);
+  }
+  $('#parshaList').innerHTML = groups.map(g => `<div class="book-group"><h3>חומש ${g.he}</h3><div class="grid">` +
+    g.items.map(p => {
+      const pr = progress[p.id];
+      const fresh = pr && Date.now() - (pr.t || 0) <= STALE_MS;
+      const n = fresh ? pr.done.filter(Boolean).length : 0;
+      const isWeek = wk && wk.ids.includes(p.id);
+      return `<button data-pid="${p.id}" class="${cur && cur.id === p.id ? 'active' : ''} ${n === 7 ? 'complete' : ''}">
+        ${isWeek ? '<span class="badge">השבוע</span>' : ''}
+        <span class="n">${p.he}</span><span class="p">${n === 7 ? 'הושלם ✓' : n ? `${n}/7 עליות` : (fresh && pr.last ? 'התחלת' : '')}</span>
+      </button>`;
+    }).join('') + '</div></div>').join('');
+  $('#parshaList').querySelectorAll('button[data-pid]').forEach(b => b.onclick = () => {
+    closePanels(); openParsha(+b.dataset.pid);
+  });
+}
+
+$('#btnList').onclick = async () => {
+  renderList(); openPanel('#listPanel');
+  const before = JSON.stringify(weekly);
+  await fetchWeekly();
+  if (JSON.stringify(weekly) !== before) renderList();
+};
+$('#btnSettings').onclick = () => { openPanel('#settingsPanel'); updateOfflineStatus(); };
+$('#fontMinus').onclick = () => { settings.fontSize = Math.max(16, settings.fontSize - 2); saveSettings(); applySettings(); rerender(); };
+$('#fontPlus').onclick = () => { settings.fontSize = Math.min(56, settings.fontSize + 2); saveSettings(); applySettings(); rerender(); };
+document.querySelectorAll('#themeSeg button').forEach(b => b.onclick = () => { settings.theme = b.dataset.theme; saveSettings(); applySettings(); });
+document.querySelectorAll('#layoutSeg button').forEach(b => b.onclick = () => { settings.layout = b.dataset.layout; saveSettings(); applySettings(); rerender(); });
+$('#optTeamim').onchange = e => { settings.teamim = e.target.checked; saveSettings(); applySettings(); rerender(); };
+$('#optWake').onchange = e => { settings.wake = e.target.checked; saveSettings(); wake(); };
+$('#optDiaspora').onchange = e => { settings.diaspora = e.target.checked; saveSettings(); weekly = null; fetchWeekly(); };
+$('#resetParsha').onclick = () => {
+  if (!cur || !confirm(`לאפס את ההתקדמות בפרשת ${cur.he}?`)) return;
+  delete progress[cur.id]; saveProgress(); lastSaved = null; closePanels(); openParsha(cur.id, [cur.range[0][0], cur.range[0][1]]);
+};
+
+// ---------- screen wake lock ----------
+let lock = null;
+async function wake() {
+  try {
+    if (settings.wake && 'wakeLock' in navigator && document.visibilityState === 'visible') {
+      if (!lock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => (lock = null)); }
+    } else if (lock) { await lock.release(); lock = null; }
+  } catch { lock = null; }
+}
+document.addEventListener('visibilitychange', wake);
+
+// ---------- offline ----------
+async function updateOfflineStatus() {
+  const el = $('#offlineStatus');
+  if (!('caches' in window)) { el.textContent = ''; return; }
+  try {
+    const keys = await caches.keys();
+    let ok = false;
+    for (const k of keys) {
+      const c = await caches.open(k);
+      if (await c.match('data/Deuteronomy.json', { ignoreSearch: true })) ok = true;
+    }
+    el.textContent = ok ? '✓ כל החומש שמור במכשיר וזמין גם ללא אינטרנט.' : 'שומר את החומש במכשיר לשימוש ללא אינטרנט…';
+  } catch { el.textContent = ''; }
+}
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+// ---------- start ----------
+window.addEventListener('resize', () => { measureTop(); onScroll(); });
+(async function init() {
+  applySettings();
+  try {
+    parshiot = await (await fetch('data/parshiot.json')).json();
+  } catch {
+    $('#reader').innerHTML = '<p style="text-align:center">לא ניתן לטעון את הנתונים. יש להתחבר לאינטרנט בפעם הראשונה.</p>';
+    return;
+  }
+  const w = await Promise.race([fetchWeekly(), new Promise(r => setTimeout(() => r(weekly), 2500))]);
+  let pid = state.pid;
+  if (pid == null) pid = w && w.ids.length ? w.ids[0] : 0;
+  await openParsha(pid);
+  wake();
+  // A new week started and the reader is on a different parsha: offer to switch.
+  const wk = await fetchWeekly();
+  if (wk && wk.ids.length && !wk.ids.includes(state.pid) && store.get('offeredWeek') !== wk.week) {
+    store.set('offeredWeek', wk.week);
+    toast(`פרשת השבוע: ${wk.name}`, 'מעבר', () => openParsha(wk.ids[0]), 9000);
+  }
+})();

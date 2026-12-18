@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>שניים מקרא ואחד תרגום</title>
+<meta name="description" content="קריאת שניים מקרא ואחד תרגום לפי פרשות ועליות, גם ללא חיבור לאינטרנט">
+<meta name="theme-color" content="#1d2b4f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="שמו״ת">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="fonts/NotoSerifHebrew.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header id="topbar">
+  <div class="bar">
+    <button id="btnList" class="iconbtn" aria-label="בחירת פרשה">☰</button>
+    <div class="titles">
+      <div id="title" class="title">טוען…</div>
+      <div id="subtitle" class="subtitle"></div>
+    </div>
+    <button id="btnSettings" class="iconbtn" aria-label="הגדרות">⚙︎</button>
+  </div>
+  <nav id="aliyot" class="aliyot" aria-label="עליות"></nav>
+  <div class="progress"><div id="progressFill"></div></div>
+</header>
+
+<main id="reader" aria-live="polite"></main>
+
+<!-- Parsha picker -->
+<div id="listPanel" class="panel" hidden>
+  <div class="panel-card wide">
+    <div class="panel-head">
+      <h2>בחירת פרשה</h2>
+      <button class="iconbtn close" data-close aria-label="סגירה">✕</button>
+    </div>
+    <div id="weekly" class="weekly"></div>
+    <div id="parshaList"></div>
+  </div>
+</div>
+
+<!-- Settings -->
+<div id="settingsPanel" class="panel" hidden>
+  <div class="panel-card">
+    <div class="panel-head">
+      <h2>הגדרות</h2>
+      <button class="iconbtn close" data-close aria-label="סגירה">✕</button>
+    </div>
+
+    <div class="row">
+      <span>גודל אות</span>
+      <div class="seg">
+        <button id="fontMinus" aria-label="הקטנה">א−</button>
+        <span id="fontVal" class="val"></span>
+        <button id="fontPlus" aria-label="הגדלה">א+</button>
+      </div>
+    </div>
+
+    <div class="row">
+      <span>ערכת צבעים</span>
+      <div class="seg" id="themeSeg">
+        <button data-theme="light">בהיר</button>
+        <button data-theme="sepia">קלף</button>
+        <button data-theme="dark">כהה</button>
+      </div>
+    </div>
+
+    <div class="row">
+      <span>תצוגה</span>
+      <div class="seg" id="layoutSeg">
+        <button data-layout="blocks">פסוק בשורה</button>
+        <button data-layout="flow">רציף</button>
+      </div>
+    </div>
+
+    <label class="row"><span>טעמי המקרא</span><input type="checkbox" id="optTeamim"></label>
+    <label class="row"><span>להשאיר את המסך דולק בזמן קריאה</span><input type="checkbox" id="optWake"></label>
+    <label class="row"><span>פרשת השבוע לפי חוץ לארץ</span><input type="checkbox" id="optDiaspora"></label>
+
+    <div class="row">
+      <span>התקדמות בפרשה הנוכחית</span>
+      <button id="resetParsha" class="textbtn">איפוס</button>
+    </div>
+
+    <p id="offlineStatus" class="note"></p>
+    <p class="note credits">
+      טקסט המקרא: <i>מקרא על פי המסורה</i> (CC-BY-SA).
+      תרגום אונקלוס: מהדורת Metsudah (CC-BY-NC).
+      הנתונים מאתר ספריא (Sefaria.org). החלוקה לפרשות ועליות לפי ספריא.
+    </p>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>
