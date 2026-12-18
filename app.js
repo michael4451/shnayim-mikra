@@ -622,16 +622,11 @@ function renderList() {
       const locked = amax != null && p.id > amax;
       return `<button data-pid="${p.id}" class="${cur && cur.id === p.id ? 'active' : ''} ${n === 7 ? 'complete' : ''} ${locked ? 'locked' : ''}">
         ${isWeek ? '<span class="badge">השבוע</span>' : ''}
-        <span class="n">${p.he}</span><span class="p">${locked ? 'טרם הותרה' : n === 7 ? 'הושלם ✓' : n ? `${n}/7 עליות` : ''}</span>
+        <span class="n">${p.he}</span><span class="p">${n === 7 ? 'הושלם ✓' : n ? `${n}/7 עליות` : ''}</span>
       </button>`;
     }).join('') + '</div></div>').join('');
   $('#parshaList').querySelectorAll('button[data-pid]').forEach(b => b.onclick = () => {
-    const pid = +b.dataset.pid;
-    if (b.classList.contains('locked')) {
-      toast(`פרשת ${parshiot[pid].he} עדיין לא הותרה לקריאה.`, 'פתח בכל זאת', () => { closePanels(); openParsha(pid); }, 6000);
-      return;
-    }
-    closePanels(); openParsha(pid);
+    closePanels(); openParsha(+b.dataset.pid);
   });
 }
 
