@@ -130,6 +130,8 @@ async function renderAliyahStats() {
   const aStart = new Map(); acc = 0;
   data.forEach(x => { aStart.set(x, acc + 1); acc += x[u]; });
   const nf = n => n.toLocaleString('he-IL');
+  // length rank: 1 = the longest parsha (ties share a number)
+  const prank = ptot.map(v => ptot.filter(w => w > v).length + 1);
   const pctOf = n => Math.round((n - 1) / grand * 100);
 
   let html = `<div class="stats-controls">
@@ -157,7 +159,7 @@ async function renderAliyahStats() {
     </div>
     <div class="card chart-card">
       <h3>כל הפרשות והעליות</h3>
-      <p class="note" style="margin:0 0 8px">כל שורה היא פרשה, וכל חלק בה הוא עלייה לפי אורכה. משמאל: אורך הפרשה, והמיקום שלה מתחילת התורה (${unitHe}). נקראו השנה: ${readCount} מתוך ${data.length} עליות.</p>
+      <p class="note" style="margin:0 0 8px">כל שורה היא פרשה, וכל חלק בה הוא עלייה לפי אורכה. המספר מימין: מקום הפרשה בדירוג האורך (1 = הארוכה ביותר). משמאל: אורך הפרשה, והמיקום שלה מתחילת התורה (${unitHe}). נקראו השנה: ${readCount} מתוך ${data.length} עליות.</p>
       ${heatOn ? '<div class="heat-legend"><span>עלייה / פרשה קצרה</span><i></i><span>ארוכה</span></div>' : ''}
       <ul class="legend inline">
         ${heatOn ? '<li><i class="done-key">✓</i>נקראה השנה</li>' : '<li><i style="background:var(--c-done)"></i>נקראה השנה</li><li><i class="track"></i>טרם נקראה</li>'}
@@ -172,6 +174,7 @@ async function renderAliyahStats() {
       `<i class="seg ${isRead(x.pid, x.i) ? 'done' : ''} ${here === x ? 'cur' : ''}" style="flex:${Math.max(x[u], 0.5)} 1 0;${heatOn ? `background:${heat(rankOf(sorted, x[u]))}` : ''}"
         data-seg="${x.pid}:${x.i}" title="${ALIYA_NAMES[x.i]}: ${x[u]} ${unitHe}"></i>`).join('');
     html += `<div class="prow ${weekIds.includes(p.id) ? 'week' : ''}">
+      <span class="prank" title="מקום ${prank[p.id]} באורך מתוך ${parshiot.length}">${prank[p.id]}</span>
       <span class="pname">${p.he}${weekIds.includes(p.id) ? ' <em>השבוע</em>' : ''}</span>
       <span class="pbar-wrap"><span class="pbar" style="width:${ptot[p.id] / maxP * 100}%">${segs}</span></span>
       <span class="plen" style="${heatOn ? `background:${heat(rankOf(pSorted, ptot[p.id]))}` : ''}" title="${sizeWord(rankOf(pSorted, ptot[p.id]))}">${nf(ptot[p.id])}</span>
@@ -180,7 +183,7 @@ async function renderAliyahStats() {
   }
   html += `</div></div>`;
   body.innerHTML = html;
-  body._ctx = { data, sorted, pSorted, ptot, unitHe, pStart, aStart, grand, nf, pctOf };
+  body._ctx = { data, sorted, pSorted, ptot, unitHe, pStart, aStart, grand, nf, pctOf, prank };
 }
 
 $('#statsBody').addEventListener('change', e => {
@@ -210,7 +213,7 @@ $('#statsBody').addEventListener('click', e => {
       ${x.verses} פסוקים, ${x.words} מילים – עלייה ${sizeWord(rankOf(ctx.sorted, x[u]))}, ארוכה מ־${shorterShare(ctx.sorted, x[u])}% מהעליות.
       ${isRead(pid, i) ? '✓ נקראה השנה.' : 'טרם נקראה.'}
       מתחילה ב־${ctx.unitHe === 'מילים' ? 'מילה' : 'פסוק'} ${ctx.nf(ctx.aStart.get(x))} מתחילת התורה (${ctx.pctOf(ctx.aStart.get(x))}%).
-      הפרשה כולה: ${ctx.nf(ctx.ptot[pid])} ${ctx.unitHe}, מתחילה ב־${ctx.nf(ctx.pStart[pid])} מתוך ${ctx.nf(ctx.grand)} – פרשה ${sizeWord(rankOf(ctx.pSorted, ctx.ptot[pid]))}, ארוכה מ־${shorterShare(ctx.pSorted, ctx.ptot[pid])}% מהפרשות.
+      הפרשה כולה: ${ctx.nf(ctx.ptot[pid])} ${ctx.unitHe}, מתחילה ב־${ctx.nf(ctx.pStart[pid])} מתוך ${ctx.nf(ctx.grand)} – פרשה ${sizeWord(rankOf(ctx.pSorted, ctx.ptot[pid]))}, ארוכה מ־${shorterShare(ctx.pSorted, ctx.ptot[pid])}% מהפרשות (מקום ${ctx.prank[pid]} מתוך ${parshiot.length} באורך).
       <button class="go" id="mapOpen">קרא את העלייה</button>`;
     $('#mapOpen').onclick = async () => {
       closeStats();
