@@ -351,7 +351,6 @@ html::-webkit-scrollbar { display: none; }
 .prow .pbar-wrap { flex: 1; }
 .prow .pbar { display: flex; gap: 2px; height: 22px; }
 .prow .seg { display: block; height: 100%; min-width: 3px; background: var(--track); border-radius: 3px; cursor: pointer; }
-.prow .seg.done { background: var(--c-done); }
 .prow .seg.cur { outline: 2px solid var(--accent); outline-offset: -2px; }
 .prow .seg.sel { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--text); }
 .prow .plen { width: 44px; flex: none; font-size: 13px; color: var(--muted); text-align: start; }
@@ -361,3 +360,22 @@ html::-webkit-scrollbar { display: none; }
   .prow .pname { width: 80px; font-size: 13px; }
 }
 #mapInfo { position: sticky; top: 72px; z-index: 1; box-shadow: 0 4px 12px rgba(0, 0, 0, .08); }
+
+/* length colors (green → yellow → red) */
+.heat-legend { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); margin: 8px 0; }
+.heat-legend i { flex: 1; max-width: 320px; height: 10px; border-radius: 5px;
+  background: linear-gradient(to left, rgb(61,154,79), rgb(232,197,71), rgb(209,73,63)); }
+.chart-card > .heat-legend { justify-content: center; }
+.hist .bar.cur { stroke: var(--text); stroke-width: 2; }
+.prow .seg { position: relative; }
+.prow .seg.done::after {
+  content: '✓'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  color: #fff; font-size: 13px; font-weight: 700; text-shadow: 0 0 2px rgba(0,0,0,.7); overflow: hidden;
+}
+.prow .seg.done { background-image: none; }
+.prow .plen { width: auto; min-width: 40px; text-align: center; color: #fff; font-weight: 700;
+  border-radius: 999px; padding: 2px 8px; text-shadow: 0 0 2px rgba(0,0,0,.45); }
+.legend li i.done-key { background: var(--track); color: var(--text); font-size: 10px; font-weight: 700;
+  width: 14px; height: 14px; display: inline-flex; align-items: center; justify-content: center; font-style: normal; }
+.heat-legend.ltr { direction: ltr; }
+.heat-legend.ltr i { background: linear-gradient(to right, rgb(61,154,79), rgb(232,197,71), rgb(209,73,63)); }
