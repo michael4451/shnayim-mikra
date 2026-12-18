@@ -14,7 +14,7 @@
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preload" href="fonts/NotoSerifHebrew.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=7">
+<link rel="stylesheet" href="styles.css?v=8">
 </head>
 <body>
 <header id="topbar">
@@ -24,7 +24,7 @@
       <div id="title" class="title">טוען…</div>
       <div id="subtitle" class="subtitle"></div>
     </div>
-    <button id="btnStats" class="trackbtn" aria-label="מעקב התקדמות וחוב">התקדמות</button>
+    <button id="btnStats" class="trackbtn" aria-label="מעקב התקדמות">התקדמות</button>
     <button id="btnTrack" class="trackbtn" aria-label="מעקב עליות">✓ 0/7</button>
     <button id="btnRefresh" class="iconbtn" aria-label="רענון וטעינת הגרסה העדכנית">↻</button>
     <button id="btnSettings" class="iconbtn" aria-label="הגדרות">⚙︎</button>
@@ -65,17 +65,18 @@
   </div>
 </div>
 
-<!-- Yearly progress / deficit -->
-<div id="statsPanel" class="panel" hidden>
-  <div class="panel-card">
-    <div class="panel-head">
-      <h2 id="statsTitle">מעקב התקדמות</h2>
-      <button class="iconbtn close" data-close aria-label="סגירה">✕</button>
-    </div>
-    <div id="statsBody"></div>
-    <p class="note">החוב הוא כל פרשה מתחילת השנה (שמחת תורה) ועד לפני פרשת השבוע שלא סומנה כהושלמה. פרשה נחשבת הושלמה כשכל 7 העליות מסומנות.</p>
+<!-- Yearly progress: a full screen of its own -->
+<section id="statsView" class="view" hidden>
+  <div class="view-bar">
+    <button id="statsBack" class="backbtn">→ חזרה לקריאה</button>
+    <h2 id="statsTitle">מעקב התקדמות</h2>
+    <span class="spacer"></span>
   </div>
-</div>
+  <div class="view-body">
+    <div id="statsBody"></div>
+    <p class="note">השנה מתחילה בשמחת תורה. "נשארו להשלים" הן הפרשות מתחילת השנה ועד לפני פרשת השבוע שלא כל 7 העליות שלהן סומנו.</p>
+  </div>
+</section>
 
 <!-- Settings -->
 <div id="settingsPanel" class="panel" hidden>
@@ -131,6 +132,6 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

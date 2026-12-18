@@ -108,53 +108,103 @@ function markComplete(pid, val = true) {
   if (cur && cur.id === pid) { lastSaved = null; onScroll(); }
   updateStatsBtn();
 }
-function updateStatsBtn() {
-  const d = deficit();
-  const b = $('#btnStats');
-  const n = d ? d.owed.length : 0;
-  b.textContent = n ? `חוב: ${n}` : 'התקדמות';
-  b.classList.toggle('warn', n > 0);
-}
+function updateStatsBtn() { /* the header button stays neutral */ }
 function miniBar(pid) {
   const pr = progress[pid], ok = pr && (pr.t || 0) >= cycle().start;
   return '<span class="mini">' + [0, 1, 2, 3, 4, 5, 6].map(i => `<i class="${ok && pr.done[i] ? 'on' : ''}"></i>`).join('') + '</span>';
 }
+
+// Donut chart: segments drawn clockwise from 12 o'clock over a gray track, 2px gaps between them.
+function donut(segs, total, size, center, sub) {
+  const sw = size * 0.13, r = (size - sw) / 2, C = 2 * Math.PI * r, cx = size / 2;
+  const nonzero = segs.filter(s => s.value > 0).length;
+  const gap = nonzero > 1 || (nonzero === 1 && segs.find(s => s.value > 0).value < total) ? 3 : 0;
+  let offset = 0, arcs = '';
+  for (const s of segs) {
+    if (s.value <= 0) continue;
+    const len = Math.max(0, s.value / total * C - gap);
+    arcs += `<circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="${s.color}" stroke-width="${sw}"
+      stroke-dasharray="${len} ${C - len}" stroke-dashoffset="${-offset - gap / 2}" stroke-linecap="butt"
+      transform="rotate(-90 ${cx} ${cx})"><title>${s.label}: ${s.value}</title></circle>`;
+    offset += s.value / total * C;
+  }
+  return `<svg class="donut" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" role="img" aria-label="${center} ${sub}">
+    <circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="var(--track)" stroke-width="${sw}"/>
+    ${arcs}
+    <text x="${cx}" y="${cx}" text-anchor="middle" class="d-big" font-size="${size * 0.2}">${center}</text>
+    <text x="${cx}" y="${cx + size * 0.13}" text-anchor="middle" class="d-sub" font-size="${Math.max(12, size * 0.07)}">${sub}</text>
+  </svg>`;
+}
+
+function openStats() {
+  renderStats();
+  $('#statsView').hidden = false;
+  $('#statsView').scrollTop = 0;
+  document.body.classList.add('in-view');
+  fetchWeekly().then(() => { if (!$('#statsView').hidden) renderStats(); });
+}
+function closeStats() {
+  $('#statsView').hidden = true;
+  document.body.classList.remove('in-view');
+}
+
 function renderStats() {
   const c = cycle(), d = deficit();
   $('#statsTitle').textContent = c.label ? `מעקב התקדמות · שנת ${c.label}` : 'מעקב התקדמות';
-  const total = parshiot.filter(p => doneCount(p.id) === 7).length;
-  const row = (p, week) => {
+  const css = getComputedStyle(document.documentElement);
+  const cDone = css.getPropertyValue('--c-done').trim(), cOwed = css.getPropertyValue('--c-owed').trim();
+  const completed = parshiot.filter(p => doneCount(p.id) === 7).length;
+  const row = p => {
     const n = doneCount(p.id);
     return `<div class="debt-row ${n === 7 ? 'ok' : ''}">
       <div class="info"><b>${p.he}</b> <span>${n === 7 ? 'הושלמה ✓' : n ? `${n}/7 עליות` : 'לא התחלת'}</span>${miniBar(p.id)}</div>
-      <button class="go" data-read="${p.id}">${n ? 'המשך' : 'קרא'}</button>
+      <button class="go" data-read="${p.id}">${n === 7 ? 'פתח' : n ? 'המשך' : 'קרא'}</button>
       ${n < 7 ? `<button class="go" data-complete="${p.id}">✓ הושלמה</button>` : ''}
     </div>`;
   };
   let html = '';
   if (!d) {
-    html = '<p class="where">פרשת השבוע עדיין לא ידועה. יש להתחבר לאינטרנט פעם אחת כדי לחשב את החוב.</p>';
+    html = `<div class="cards"><div class="card">${donut([{ value: completed, color: cDone, label: 'הושלמו' }], 54, 220, `${completed}/54`, 'פרשות הושלמו')}</div></div>
+      <p class="where">פרשת השבוע עדיין לא ידועה. יש להתחבר לאינטרנט פעם אחת כדי לחשב מה נשאר להשלים.</p>`;
   } else {
+    const owed = d.owed.length;
+    const weekTotal = 7 * d.thisWeek.length;
     const weekN = d.thisWeek.reduce((s, p) => s + doneCount(p.id), 0);
-    html += `<div class="stat-cards">
-      <div class="stat ${d.owed.length ? 'warn' : 'good'}"><b>${d.owed.length}</b><span>פרשות בחוב</span></div>
-      <div class="stat"><b>${weekN}/${7 * d.thisWeek.length}</b><span>עליות בפרשת השבוע</span></div>
-      <div class="stat"><b>${total}</b><span>פרשות הושלמו השנה</span></div>
+    const upcoming = 54 - completed - owed;
+    html += `<div class="cards">
+      <div class="card">
+        <h3>השנה</h3>
+        ${donut([
+          { value: completed, color: cDone, label: 'הושלמו' },
+          { value: owed, color: cOwed, label: 'נשארו להשלים' },
+        ], 54, 220, `${completed}/54`, 'פרשות הושלמו')}
+        <ul class="legend">
+          <li><i style="background:${cDone}"></i>הושלמו<b>${completed}</b></li>
+          <li><i style="background:${cOwed}"></i>נשארו להשלים עד השבוע<b>${owed}</b></li>
+          <li><i class="track"></i>פרשות הבאות<b>${upcoming}</b></li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>פרשת השבוע</h3>
+        ${donut([{ value: weekN, color: cDone, label: 'עליות שנקראו' }], weekTotal, 160, `${weekN}/${weekTotal}`, 'עליות')}
+        <div class="week-name">${d.thisWeek.map(p => p.he).join('–')}</div>
+        <button class="primary" data-read="${d.thisWeek.find(p => doneCount(p.id) < 7)?.id ?? d.thisWeek[0].id}">${weekN === weekTotal ? 'הושלמה ✓ · פתח' : weekN ? 'המשך לקרוא ←' : 'התחל לקרוא ←'}</button>
+      </div>
     </div>
-    <div class="bar-total"><div style="width:${Math.round(total / 54 * 100)}%"></div></div>
-    <p class="note" style="margin-top:6px">${total} מתוך 54 פרשות במחזור השנה${d.current ? '' : ' · לפי פרשת השבוע האחרונה שנשמרה'}</p>
-    <h3 class="sec">פרשת השבוע</h3>${d.thisWeek.map(p => row(p, true)).join('')}
-    <h3 class="sec">חוב להשלמה${d.owed.length ? ` (${d.owed.length})` : ''}</h3>`;
-    if (d.owed.length) {
-      html += d.owed.map(p => row(p)).join('');
+    ${d.current ? '' : '<p class="note">לפי פרשת השבוע האחרונה שנשמרה (אין חיבור לאינטרנט).</p>'}
+    <h3 class="sec">נשאר להשלים${owed ? ` (${owed})` : ''}</h3>`;
+    if (owed) {
+      html += '<div class="list">' + d.owed.map(row).join('') + '</div>';
       html += `<div class="track-actions"><button id="statsAllPast" class="textbtn">סמן את כל הפרשות הקודמות כהושלמו</button></div>`;
     } else {
-      html += '<p class="where good-msg">אין חוב – כל הפרשות עד השבוע הושלמו. כל הכבוד!</p>';
+      html += '<p class="where good-msg">כל הפרשות עד השבוע הושלמו. כל הכבוד!</p>';
     }
+    const doneList = d.past.filter(p => doneCount(p.id) === 7);
+    if (doneList.length) html += `<h3 class="sec">הושלמו השנה (${doneList.length})</h3><div class="list">${doneList.map(row).join('')}</div>`;
   }
   const body = $('#statsBody');
   body.innerHTML = html;
-  body.querySelectorAll('[data-read]').forEach(b => b.onclick = () => { closePanels(); openParsha(+b.dataset.read); });
+  body.querySelectorAll('[data-read]').forEach(b => b.onclick = () => { closeStats(); openParsha(+b.dataset.read); });
   body.querySelectorAll('[data-complete]').forEach(b => b.onclick = () => { markComplete(+b.dataset.complete); renderStats(); });
   const all = $('#statsAllPast');
   if (all) all.onclick = () => {
@@ -433,12 +483,11 @@ function renderList() {
     wEl.firstChild.onclick = () => { closePanels(); openParsha(wk.ids[0]); };
   } else wEl.innerHTML = '';
   const d = deficit();
-  const owedIds = new Set(d ? d.owed.map(p => p.id) : []);
   if (d) {
     const s = document.createElement('button');
-    s.className = 'summary' + (d.owed.length ? ' warn' : '');
-    s.textContent = d.owed.length ? `מעקב התקדמות · ${d.owed.length} פרשות בחוב ←` : 'מעקב התקדמות · אין חוב ✓';
-    s.onclick = () => { closePanels(); renderStats(); openPanel('#statsPanel'); };
+    s.className = 'summary';
+    s.textContent = 'מעקב התקדמות ←';
+    s.onclick = () => { closePanels(); openStats(); };
     wEl.append(s);
   }
 
@@ -452,10 +501,9 @@ function renderList() {
     g.items.map(p => {
       const n = doneCount(p.id);
       const isWeek = wk && wk.ids.includes(p.id);
-      const isOwed = owedIds.has(p.id);
-      return `<button data-pid="${p.id}" class="${cur && cur.id === p.id ? 'active' : ''} ${n === 7 ? 'complete' : ''} ${isOwed ? 'owed' : ''}">
+      return `<button data-pid="${p.id}" class="${cur && cur.id === p.id ? 'active' : ''} ${n === 7 ? 'complete' : ''}">
         ${isWeek ? '<span class="badge">השבוע</span>' : ''}
-        <span class="n">${p.he}</span><span class="p">${n === 7 ? 'הושלם ✓' : n ? `${n}/7 עליות` : isOwed ? 'בחוב' : ''}</span>
+        <span class="n">${p.he}</span><span class="p">${n === 7 ? 'הושלם ✓' : n ? `${n}/7 עליות` : ''}</span>
       </button>`;
     }).join('') + '</div></div>').join('');
   $('#parshaList').querySelectorAll('button[data-pid]').forEach(b => b.onclick = () => {
@@ -469,12 +517,8 @@ $('#btnList').onclick = async () => {
   await fetchWeekly();
   if (JSON.stringify(weekly) !== before) renderList();
 };
-$('#btnStats').onclick = async () => {
-  renderStats(); openPanel('#statsPanel');
-  const before = JSON.stringify(weekly);
-  await fetchWeekly();
-  if (JSON.stringify(weekly) !== before) { renderStats(); updateStatsBtn(); }
-};
+$('#btnStats').onclick = openStats;
+$('#statsBack').onclick = closeStats;
 $('#btnTrack').onclick = () => { if (!cur) return; renderTracker(); openPanel('#trackPanel'); };
 $('#trackContinue').onclick = () => { closePanels(); resumePoint(prog(cur.id)); };
 $('#trackAll').onclick = () => { const pr = prog(cur.id); pr.done.fill(true); setDone(6, true); };
