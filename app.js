@@ -342,7 +342,7 @@ function renderList() {
       const isWeek = wk && wk.ids.includes(p.id);
       return `<button data-pid="${p.id}" class="${cur && cur.id === p.id ? 'active' : ''} ${n === 7 ? 'complete' : ''}">
         ${isWeek ? '<span class="badge">השבוע</span>' : ''}
-        <span class="n">${p.he}</span><span class="p">${n === 7 ? 'הושלם ✓' : n ? `${n}/7 עליות` : (fresh && pr.last ? 'התחלת' : '')}</span>
+        <span class="n">${p.he}</span><span class="p">${n === 7 ? 'הושלם ✓' : n ? `${n}/7 עליות` : ''}</span>
       </button>`;
     }).join('') + '</div></div>').join('');
   $('#parshaList').querySelectorAll('button[data-pid]').forEach(b => b.onclick = () => {
