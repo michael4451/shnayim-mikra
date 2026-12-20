@@ -307,7 +307,7 @@ async function openParsha(pid, target, { smooth = false } = {}) {
 
   let ai = -1;
   let c = p.range[0][0], v = p.range[0][1];
-  let first = true;
+  let first = true, afterSetuma = false;
   while (cmp([c, v], p.range[1]) <= 0) {
     const chap = book[c - 1];
     if (!chap || v > chap.length) { c++; v = 1; continue; }
@@ -322,11 +322,13 @@ async function openParsha(pid, target, { smooth = false } = {}) {
     first = false;
     const [m, t] = chap[v - 1];
     const mm = tm(m);
-    html.push(`<div class="verse" id="v-${c}-${v}" data-c="${c}" data-v="${v}" data-a="${ai}">` +
+    html.push(`<div class="verse${afterSetuma ? ' after-setuma' : ''}" id="v-${c}-${v}" data-c="${c}" data-v="${v}" data-a="${ai}">` +
+      (afterSetuma ? '<span class="setuma-s" title="פרשה סתומה">ס</span>' : '') +
       `<span class="vnum">${heb(v)}</span>` +
       `<p class="m">${mm}</p><p class="m m2">${mm}</p><p class="t">${esc(t)}</p></div>`);
-    // a closed section (פרשה סתומה) ends after this verse
-    if (m.includes('mam-spi-samekh')) html.push(`<div class="setuma" role="separator"><span class="s">ס</span><span>פרשה סתומה</span></div>`);
+    // a closed section (פרשה סתומה) ends after this verse: the next verse starts a new line with a big ס
+    afterSetuma = m.includes('mam-spi-samekh');
+    if (afterSetuma) html.push('<div class="setuma-br"></div>');
     v++;
   }
   html.push(closeAliyah(ai));
