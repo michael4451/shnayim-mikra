@@ -448,3 +448,14 @@ html::-webkit-scrollbar { display: none; }
   color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap;
   background: linear-gradient(to left, color-mix(in srgb, var(--accent) 28%, transparent) var(--p, 0%), var(--chip) var(--p, 0%)); }
 .aleft:empty { display: none; }
+
+/* wide screens: the title block sits in the true middle of the screen, not between the buttons */
+@media (min-width: 900px) {
+  .bar { position: relative; }
+  .titles { position: absolute; left: 50%; top: calc(8px + 0px); transform: translateX(-50%);
+    width: max-content; max-width: calc(100% - 2 * 400px); min-width: 220px; }
+  .bar::after { content: ''; flex: 1; order: 1; }
+  #btnList { order: 0; }
+  #btnStats, #btnTrack, #btnTime, #btnRefresh, #btnSettings { order: 2; }
+  .bar { min-height: 76px; }
+}
