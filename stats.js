@@ -227,3 +227,72 @@ document.querySelectorAll('#statsTabs button').forEach(b => b.onclick = () => {
   $('#statsView').scrollTop = 0;
   renderStats();
 });
+
+// ---------- expected reading time (median aliyah = settings.medianMin minutes, 8 by default) ----------
+const medianMin = () => settings.medianMin || 8;
+let medianWords = null;
+async function getMedianWords() {
+  if (medianWords) return medianWords;
+  const w = (await computeAliyahData()).map(x => x.words).sort((a, b) => a - b);
+  return (medianWords = (w[(w.length - 1) >> 1] + w[w.length >> 1]) / 2);
+}
+function fmtMin(m) {
+  if (m < 1) return 'פחות מדקה';
+  const r = Math.round(m);
+  if (r < 60) return r === 1 ? 'דקה' : r + ' דקות';
+  const h = Math.floor(r / 60), mm = r % 60;
+  return (h === 1 ? 'שעה' : h === 2 ? 'שעתיים' : h + ' שעות') + (mm ? ' ו־' + mm + ' דק׳' : '');
+}
+async function renderTime() {
+  if (!cur) return;
+  const body = $('#timeBody');
+  const med = await getMedianWords(), perWord = medianMin() / med;
+  const all = await computeAliyahData();
+  const rows = all.filter(x => x.pid === cur.id);
+  const pr = prog(cur.id);
+  const ai = curAliyah >= 0 ? curAliyah : 0;
+  const a = rows[ai];
+  // words left in the current aliyah, from the verse at the top of the screen
+  const book = await loadBook(cur.book);
+  const top = verseEls[topVerseIndex()];
+  let left = a.words;
+  if (top && +top.dataset.a === ai) {
+    left = 0;
+    let c = +top.dataset.c, v = +top.dataset.v;
+    const end = cur.aliyot[ai][1];
+    while (cmp([c, v], end) <= 0) {
+      const ch = book[c - 1];
+      if (!ch || v > ch.length) { c++; v = 1; continue; }
+      left += wordsOf(ch[v - 1][0]); v++;
+    }
+  }
+  const total = rows.reduce((t, x) => t + x.words, 0);
+  const unread = rows.filter(x => !pr.done[x.i]).reduce((t, x) => t + x.words, 0);
+  body.innerHTML = `
+    <div class="time-hero">
+      <div class="lbl">${ALIYA_NAMES[ai]} · פרשת ${cur.he}</div>
+      <div class="big">${fmtMin(a.words * perWord)}</div>
+      <div class="sub">${a.words} מילים · ${a.verses} פסוקים${left < a.words ? ` · נשארו בערך <b>${fmtMin(left * perWord)}</b> מהמקום שבו אתה נמצא` : ''}</div>
+    </div>
+    <div class="time-list">${rows.map(x => `
+      <button class="time-row ${x.i === ai ? 'cur' : ''} ${pr.done[x.i] ? 'done' : ''}" data-go="${x.i}">
+        <span class="n">${pr.done[x.i] ? '✓ ' : ''}${ALIYA_NAMES[x.i]}</span>
+        <span class="tbar"><i style="width:${Math.min(100, x.words / Math.max(...rows.map(r => r.words)) * 100)}%"></i></span>
+        <span class="t">${fmtMin(x.words * perWord)}</span>
+      </button>`).join('')}
+    </div>
+    <p class="time-total">כל הפרשה: <b>${fmtMin(total * perWord)}</b>${unread && unread < total ? ` · מה שנשאר לקרוא: <b>${fmtMin(unread * perWord)}</b>` : ''}</p>
+    <div class="row time-base">
+      <span>עלייה באורך חציוני (${med} מילים) לוקחת לי</span>
+      <div class="seg">
+        <button id="medMinus" aria-label="פחות">−</button>
+        <span class="val">${medianMin()} דק׳</span>
+        <button id="medPlus" aria-label="יותר">+</button>
+      </div>
+    </div>
+    <p class="note">הזמן של כל עלייה מחושב לפי מספר המילים שלה ביחס לעלייה החציונית. כולל קריאת המקרא פעמיים והתרגום.</p>`;
+  body.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { closePanels(); jumpAliyah(+b.dataset.go); });
+  $('#medMinus').onclick = () => { settings.medianMin = Math.max(1, medianMin() - 1); saveSettings(); renderTime(); };
+  $('#medPlus').onclick = () => { settings.medianMin = Math.min(60, medianMin() + 1); saveSettings(); renderTime(); };
+}
+$('#btnTime').onclick = async () => { if (!cur) return; openPanel('#timePanel'); await renderTime(); };

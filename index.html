@@ -14,7 +14,7 @@
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preload" href="fonts/NotoSerifHebrew.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=23">
+<link rel="stylesheet" href="styles.css?v=24">
 </head>
 <body>
 <header id="topbar">
@@ -26,6 +26,7 @@
     </div>
     <button id="btnStats" class="trackbtn" aria-label="מעקב התקדמות">התקדמות</button>
     <button id="btnTrack" class="trackbtn" aria-label="מעקב עליות">✓ 0/7</button>
+    <button id="btnTime" class="trackbtn" aria-label="זמן קריאה משוער">⏱ זמן</button>
     <button id="btnRefresh" class="iconbtn" aria-label="רענון וטעינת הגרסה העדכנית">↻</button>
     <button id="btnSettings" class="iconbtn" aria-label="הגדרות">⚙︎</button>
   </div>
@@ -62,6 +63,17 @@
       <button id="trackNone" class="textbtn">נקה הכל</button>
     </div>
     <p class="note">סמן ✓ את העליות שקראת. בפתיחת הפרשה הקריאה תמשיך מהעלייה הראשונה שלא סומנה.</p>
+  </div>
+</div>
+
+<!-- Expected reading time -->
+<div id="timePanel" class="panel" hidden>
+  <div class="panel-card">
+    <div class="panel-head">
+      <h2>זמן קריאה משוער</h2>
+      <button class="iconbtn close" data-close aria-label="סגירה">✕</button>
+    </div>
+    <div id="timeBody"></div>
   </div>
 </div>
 
@@ -141,7 +153,7 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script src="app.js?v=23"></script>
-<script src="stats.js?v=23"></script>
+<script src="app.js?v=24"></script>
+<script src="stats.js?v=24"></script>
 </body>
 </html>
