@@ -292,7 +292,7 @@ async function renderTime() {
     </div>
     <p class="note">הזמן של כל עלייה מחושב לפי מספר המילים שלה ביחס לעלייה החציונית. כולל קריאת המקרא פעמיים והתרגום.</p>`;
   body.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { closePanels(); jumpAliyah(+b.dataset.go); });
-  $('#medMinus').onclick = () => { settings.medianMin = Math.max(1, medianMin() - 1); saveSettings(); renderTime(); };
-  $('#medPlus').onclick = () => { settings.medianMin = Math.min(60, medianMin() + 1); saveSettings(); renderTime(); };
+  $('#medMinus').onclick = () => { settings.medianMin = Math.max(1, medianMin() - 1); saveSettings(); renderTime(); onScroll(); };
+  $('#medPlus').onclick = () => { settings.medianMin = Math.min(60, medianMin() + 1); saveSettings(); renderTime(); onScroll(); };
 }
 $('#btnTime').onclick = async () => { if (!cur) return; openPanel('#timePanel'); await renderTime(); };

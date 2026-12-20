@@ -247,6 +247,8 @@ function prog(pid) {
 let cur = null;          // current parsha
 let verseEls = [];       // verse elements in order
 let curAliyah = -1;
+let curBook = null;
+let aliyahWords = null;   // { cum: words before each verse of the shown aliyah, total }
 
 function applySettings() {
   document.documentElement.dataset.theme = settings.theme;
@@ -280,6 +282,7 @@ function measureTop() {
 async function openParsha(pid, target, { smooth = false } = {}) {
   const p = parshiot[pid];
   const book = await loadBook(p.book);
+  curBook = book;
   cur = p;
   state.pid = pid; saveState();
   const pr = prog(pid);
@@ -372,6 +375,7 @@ function showAliyah(i, toTop = true) {
   secs.forEach(s => (s.hidden = +s.dataset.i !== i));
   const sec = document.querySelector(`.aliyah-sec[data-i="${i}"]`);
   verseEls = [...sec.querySelectorAll('.verse')];
+  aliyahWords = null; // recounted lazily for the shown aliyah
   if (toTop) window.scrollTo({ top: 0 });
   onScroll();
 }
@@ -487,7 +491,43 @@ function onScroll() {
   const doc = document.documentElement;
   const pct = Math.min(100, Math.max(0, window.scrollY / Math.max(1, doc.scrollHeight - window.innerHeight) * 100));
   $('#progressFill').style.width = pct + '%';
+  updateAliyahLeft(idx, pct);
 }
+// ---------- live position in the shown aliyah: % read and minutes left ----------
+function countAliyahWords() {
+  if (typeof wordsOf !== 'function' || !curBook) return null;
+  const cum = []; let t = 0;
+  for (const el of verseEls) {
+    cum.push(t);
+    const ch = curBook[+el.dataset.c - 1];
+    t += ch && ch[+el.dataset.v - 1] ? wordsOf(ch[+el.dataset.v - 1][0]) : 0;
+  }
+  return { cum, total: t };
+}
+let medianAsked = false;
+function updateAliyahLeft(idx, pagePct) {
+  const out = $('#aliyahLeft');
+  if (!out) return;
+  if (!aliyahWords) aliyahWords = countAliyahWords();
+  if (!aliyahWords || !aliyahWords.total || typeof medianWords === 'undefined') return;
+  if (!medianWords) {
+    if (!medianAsked) { medianAsked = true; getMedianWords().then(() => onScroll()); }
+    return;
+  }
+  const { cum, total } = aliyahWords;
+  // words before the top verse, plus the part of it already scrolled past
+  const el = verseEls[idx], r = el.getBoundingClientRect();
+  const frac = Math.min(1, Math.max(0, (topH + 12 - r.top) / Math.max(1, r.height)));
+  const next = idx + 1 < cum.length ? cum[idx + 1] : total;
+  let read = cum[idx] + (next - cum[idx]) * frac;
+  if (pagePct >= 99.5) read = total; // scrolled to the very end
+  const pct = Math.round(read / total * 100);
+  const left = (total - read) * medianMin() / medianWords;
+  const leftTxt = pct >= 100 ? 'סיימת את העלייה' : left < 1 ? 'נותרה פחות מדקה' : `נותרו ${Math.round(left)} דק׳`;
+  setText(out, `${pct}% · ${leftTxt}`);
+  out.style.setProperty('--p', pct + '%');
+}
+
 // ---------- always-visible scroll bar (iPad Safari hides the native one) ----------
 const sbar = { top: -1, th: -1, trackH: 0 };
 function updateScrollbar() {
