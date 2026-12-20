@@ -172,6 +172,14 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .m big { font-size: 1.25em; }
 .m small { font-size: .7em; color: var(--muted); }
 .mam-spi-pe, .mam-spi-samekh { font-size: .6em; color: var(--muted); margin-inline-start: .3em; }
+.mam-spi-samekh { color: var(--accent); font-weight: 700; }
+/* closed section (פרשה סתומה) marker between verses */
+.setuma { display: flex; align-items: center; gap: 10px; margin: 6px 0 10px; color: var(--accent);
+  font-size: 14px; font-weight: 600; }
+.setuma::before, .setuma::after { content: ''; flex: 1; border-top: 1.5px dashed var(--accent); opacity: .5; }
+.setuma .s { font-family: var(--hebrew); font-size: 18px; font-weight: 700; width: 28px; height: 28px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center; border: 1.5px solid var(--accent); }
+.flow .setuma { display: flex; margin: 10px 0; }
 .mam-kq-k { color: var(--muted); font-size: .8em; }
 .mam-kq-q { color: inherit; }
 .no-teamim .mam-kq-k { display: none; }

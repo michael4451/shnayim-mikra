@@ -325,6 +325,8 @@ async function openParsha(pid, target, { smooth = false } = {}) {
     html.push(`<div class="verse" id="v-${c}-${v}" data-c="${c}" data-v="${v}" data-a="${ai}">` +
       `<span class="vnum">${heb(v)}</span>` +
       `<p class="m">${mm}</p><p class="m m2">${mm}</p><p class="t">${esc(t)}</p></div>`);
+    // a closed section (פרשה סתומה) ends after this verse
+    if (m.includes('mam-spi-samekh')) html.push(`<div class="setuma" role="separator"><span class="s">ס</span><span>פרשה סתומה</span></div>`);
     v++;
   }
   html.push(closeAliyah(ai));
