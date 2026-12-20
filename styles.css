@@ -178,6 +178,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
   font-family: var(--hebrew); font-size: calc(var(--font) * 1.15); font-weight: 700; line-height: 1; color: var(--accent); }
 .verse.after-setuma .setuma-s { float: right; line-height: 1.6; }
 .flow .verse.after-setuma .setuma-s { float: none; }
+.setuma-lead { display: none; }
+.flow .setuma-lead { display: inline; margin-inline-end: .2em; }
+.flow .verse.setuma-led .setuma-s { display: none; }
 .setuma-br { display: none; }
 .flow .setuma-br { display: block; height: .4em; }
 .mam-kq-k { color: var(--muted); font-size: .8em; }

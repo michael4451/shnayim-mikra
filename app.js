@@ -318,11 +318,14 @@ async function openParsha(pid, target, { smooth = false } = {}) {
       const a = p.aliyot[ai];
       html.push(`<section class="aliyah-sec" data-i="${ai}" hidden>${ai === 0 ? head : ''}<div class="aliyah-mark" id="aliyah-${ai}"><span>${ALIYA_NAMES[ai]}</span><span class="ref">${rangeHe(p, a)}</span></div><div class="aliyah-body">`);
     }
-    if (v === 1 || first) html.push(`<div class="chapter">פרק ${heb(c)}</div>`);
+    const chapStart = v === 1 || first;
+    // in the flowing layout the ס of a closed section comes before the chapter label
+    if (chapStart && afterSetuma) html.push('<span class="setuma-s setuma-lead" title="פרשה סתומה">ס</span>');
+    if (chapStart) html.push(`<div class="chapter">פרק ${heb(c)}</div>`);
     first = false;
     const [m, t] = chap[v - 1];
     const mm = tm(m);
-    html.push(`<div class="verse${afterSetuma ? ' after-setuma' : ''}" id="v-${c}-${v}" data-c="${c}" data-v="${v}" data-a="${ai}">` +
+    html.push(`<div class="verse${afterSetuma ? ' after-setuma' : ''}${afterSetuma && chapStart ? ' setuma-led' : ''}" id="v-${c}-${v}" data-c="${c}" data-v="${v}" data-a="${ai}">` +
       (afterSetuma ? '<span class="setuma-s" title="פרשה סתומה">ס</span>' : '') +
       `<span class="vnum">${heb(v)}</span>` +
       `<p class="m">${mm}</p><p class="m m2">${mm}</p><p class="t">${esc(t)}</p></div>`);
