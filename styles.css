@@ -459,3 +459,19 @@ html::-webkit-scrollbar { display: none; }
   #btnStats, #btnTrack, #btnTime, #btnRefresh, #btnSettings { order: 2; }
   .bar { min-height: 76px; }
 }
+
+/* ranking of all aliyot */
+.rank-tools { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.rank-tools [hidden], .rank-row[hidden] { display: none; }
+.rank-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 6px; border: 0; border-bottom: 1px solid var(--line);
+  background: none; color: var(--text); font-size: 15px; text-align: start; cursor: pointer; }
+.rank-row.cur { background: var(--chip); outline: 1.5px solid var(--accent); outline-offset: -1px; border-radius: 8px; }
+.rank-row .pl { width: 36px; flex: none; text-align: center; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rank-row .nm { width: 190px; flex: none; }
+.rank-row .nm b { font-family: var(--hebrew); font-size: 17px; }
+.rank-row .nm em { font-style: normal; color: var(--accent2); font-weight: 700; }
+.rank-row .rbar { flex: 1; min-width: 30px; height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; }
+.rank-row .rbar i { display: block; height: 100%; border-radius: 5px; background: var(--accent); }
+.rank-row .wd { width: 78px; flex: none; font-variant-numeric: tabular-nums; }
+.rank-row .mn { width: 76px; flex: none; color: var(--muted); font-size: 14px; }
+@media (max-width: 700px) { .rank-row .nm { width: 130px; } .rank-row .mn { display: none; } }

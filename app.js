@@ -174,10 +174,11 @@ function aliyotCard(d) {
   </div>`;
 }
 
-let statsTab = 'progress'; // 'progress' | 'stats'
+let statsTab = 'progress'; // 'progress' | 'stats' | 'rank'
 function renderStats() {
   document.querySelectorAll('#statsTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === statsTab));
   if (statsTab === 'stats') { renderAliyahStats(); return; } // stats.js
+  if (statsTab === 'rank') { renderRanking(); return; }      // stats.js
   const c = cycle(), d = deficit();
   $('#statsTitle').textContent = c.label ? `מעקב התקדמות · שנת ${c.label}` : 'מעקב התקדמות';
   const css = getComputedStyle(document.documentElement);

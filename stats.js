@@ -296,3 +296,63 @@ async function renderTime() {
   $('#medPlus').onclick = () => { settings.medianMin = Math.min(60, medianMin() + 1); saveSettings(); renderTime(); onScroll(); };
 }
 $('#btnTime').onclick = async () => { if (!cur) return; openPanel('#timePanel'); await renderTime(); };
+
+// ---------- ranking tab: histogram by words + all aliyot from the longest to the shortest ----------
+async function renderRanking() {
+  $('#statsTitle').textContent = 'דירוג העליות לפי אורך';
+  const body = $('#statsBody');
+  if (!aliyahData) body.innerHTML = '<p class="where">מחשב…</p>';
+  const data = await computeAliyahData(), med = await getMedianWords();
+  if (statsTab !== 'rank' || $('#statsView').hidden) return;
+  const heatOn = statsPref().heat, binSize = 50;
+  const vals = data.map(x => x.words), sorted = [...vals].sort((a, b) => a - b);
+  const avg = vals.reduce((t, v) => t + v, 0) / vals.length, max = sorted[sorted.length - 1];
+  // longest first; equal lengths share a place and keep the order of the Torah
+  const list = [...data].sort((a, b) => b.words - a.words || a.pid - b.pid || a.i - b.i);
+  let place = 0;
+  const places = list.map((x, k) => (place = k && list[k - 1].words === x.words ? place : k + 1));
+  const isHere = x => !!cur && x.pid === cur.id && x.i === curAliyah;
+  const hereIdx = list.findIndex(isHere);
+  body.innerHTML = `
+    <div class="card chart-card">
+      <h3>כל ${data.length} העליות שבתורה לפי מספר מילים</h3>
+      ${histogram(vals, binSize, 'מילים', avg, hereIdx >= 0 ? list[hereIdx].words : null, sorted, heatOn)}
+      <p class="info-line" id="rankInfo">הקש על עמודה כדי לראות ברשימה רק את העליות שבטווח שלה.</p>
+    </div>
+    <div class="card chart-card">
+      <h3>מהארוכה ביותר לקצרה ביותר</h3>
+      <div class="rank-tools">
+        ${hereIdx >= 0 ? `<button class="textbtn" id="rankHere">העלייה הנוכחית: מקום ${places[hereIdx]}</button>` : ''}
+        <button class="textbtn" id="rankAll" hidden>הצג את כל העליות</button>
+      </div>
+      <div class="rank-list">${list.map((x, k) => `
+        <button class="rank-row ${isHere(x) ? 'cur' : ''}" data-rank="${x.pid}:${x.i}" data-words="${x.words}">
+          <span class="pl">${places[k]}</span>
+          <span class="nm"><b>${parshiot[x.pid].he}</b> · ${ALIYA_NAMES[x.i]}${isRead(x.pid, x.i) ? ' <em>✓</em>' : ''}</span>
+          <span class="rbar"><i style="width:${x.words / max * 100}%${heatOn ? ';background:' + heat(rankOf(sorted, x.words)) : ''}"></i></span>
+          <span class="wd">${x.words} מילים</span>
+          <span class="mn">${fmtMin(x.words * medianMin() / med)}</span>
+        </button>`).join('')}
+      </div>
+    </div>`;
+  const rows = [...body.querySelectorAll('.rank-row')];
+  const filter = (from, to) => rows.forEach(r => { r.hidden = +r.dataset.words < from || +r.dataset.words > to; });
+  const showAll = () => {
+    filter(0, Infinity);
+    $('#rankAll').hidden = true;
+    $('#rankInfo').textContent = 'הקש על עמודה כדי לראות ברשימה רק את העליות שבטווח שלה.';
+  };
+  body.querySelectorAll('[data-bin]').forEach(b => b.onclick = () => {
+    if (!+b.dataset.count) return;
+    filter(+b.dataset.from, +b.dataset.to);
+    $('#rankAll').hidden = false;
+    $('#rankInfo').textContent = `${b.dataset.from}–${b.dataset.to} מילים: ${b.dataset.count} עליות. הרשימה למטה מציגה רק אותן.`;
+  });
+  $('#rankAll').onclick = showAll;
+  if (hereIdx >= 0) $('#rankHere').onclick = () => { showAll(); rows[hereIdx].scrollIntoView({ block: 'center' }); };
+  rows.forEach(r => r.onclick = async () => {
+    const [pid, i] = r.dataset.rank.split(':').map(Number);
+    closeStats();
+    await openParsha(pid, parshiot[pid].aliyot[i][0]);
+  });
+}
