@@ -325,8 +325,9 @@ async function renderRanking() {
         ${hereIdx >= 0 ? `<button class="textbtn" id="rankHere">העלייה הנוכחית: מקום ${places[hereIdx]}</button>` : ''}
         <button class="textbtn" id="rankAll" hidden>הצג את כל העליות</button>
       </div>
+      <ul class="legend inline"><li><i style="background:var(--c-done)"></i>נקראה השנה (${data.filter(x => isRead(x.pid, x.i)).length} מתוך ${data.length})</li></ul>
       <div class="rank-list">${list.map((x, k) => `
-        <button class="rank-row ${isHere(x) ? 'cur' : ''}" data-rank="${x.pid}:${x.i}" data-words="${x.words}">
+        <button class="rank-row ${isHere(x) ? 'cur' : ''} ${isRead(x.pid, x.i) ? 'done' : ''}" data-rank="${x.pid}:${x.i}" data-words="${x.words}">
           <span class="pl">${places[k]}</span>
           <span class="nm"><b>${parshiot[x.pid].he}</b> · ${ALIYA_NAMES[x.i]}${isRead(x.pid, x.i) ? ' <em>✓</em>' : ''}</span>
           <span class="rbar"><i style="width:${x.words / max * 100}%${heatOn ? ';background:' + heat(rankOf(sorted, x.words)) : ''}"></i></span>

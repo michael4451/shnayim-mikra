@@ -475,3 +475,7 @@ html::-webkit-scrollbar { display: none; }
 .rank-row .wd { width: 78px; flex: none; font-variant-numeric: tabular-nums; }
 .rank-row .mn { width: 76px; flex: none; color: var(--muted); font-size: 14px; }
 @media (max-width: 700px) { .rank-row .nm { width: 130px; } .rank-row .mn { display: none; } }
+/* aliyot already read this year: gold row */
+.rank-row.done { background: color-mix(in srgb, var(--c-done) 24%, transparent); box-shadow: inset -5px 0 0 var(--c-done); }
+.rank-row.done .pl, .rank-row.done .mn { color: var(--text); }
+.rank-row.done .nm em { color: var(--c-done); }
