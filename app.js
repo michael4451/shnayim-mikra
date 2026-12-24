@@ -793,6 +793,7 @@ if ('serviceWorker' in navigator) {
 
 // ---------- refresh ----------
 // Fetches the latest version: drops the offline copy and the service worker, then reloads.
+// Only this app's own: other apps on the same github.io address share the storage.
 // Reading progress and settings (localStorage) are kept. Offline, it only reloads.
 $('#btnRefresh').onclick = async () => {
   const btn = $('#btnRefresh');
@@ -800,9 +801,9 @@ $('#btnRefresh').onclick = async () => {
   if (!navigator.onLine) { location.reload(); return; }
   try {
     if ('serviceWorker' in navigator) {
-      for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+      await (await navigator.serviceWorker.getRegistration())?.unregister();
     }
-    if ('caches' in window) for (const k of await caches.keys()) await caches.delete(k);
+    if ('caches' in window) for (const k of await caches.keys()) if (k.startsWith('smt-')) await caches.delete(k);
   } catch {}
   const u = new URL(location.href);
   u.searchParams.set('r', Date.now());

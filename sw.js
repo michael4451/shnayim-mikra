@@ -1,5 +1,7 @@
 // Offline cache: the whole app and all five books are stored on first visit.
-const VERSION = 'smt-v28';
+// Other apps on the same github.io address share the cache storage, so only touch caches with our PREFIX.
+const PREFIX = 'smt-';
+const VERSION = PREFIX + 'v29';
 const FILES = [
   './',
   'index.html',
@@ -26,7 +28,7 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k.startsWith(PREFIX) && k !== VERSION).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
