@@ -1,7 +1,7 @@
 // Offline cache: the whole app and all five books are stored on first visit.
 // Other apps on the same github.io address share the cache storage, so only touch caches with our PREFIX.
 const PREFIX = 'smt-';
-const VERSION = PREFIX + 'v38';
+const VERSION = PREFIX + 'v39';
 const FILES = [
   './',
   'index.html',

@@ -531,7 +531,13 @@ details[open] > summary.day-row::after { transform: rotate(-90deg); }
 .day-row .mid { flex: 1; min-width: 0; }
 .day-row .what { display: block; margin-bottom: 5px; font-family: var(--hebrew); font-size: 16px; font-weight: 600; }
 .day-row .bar-w i { display: block; height: 8px; min-width: 4px; border-radius: 4px 0 0 4px; background: var(--c-owed); }
-.day-row .bar-w { display: block; }
+.day-row .bar-w { display: flex; gap: 2px; }
+.day-row .bar-w i.read { background: var(--c-done); }
+.day-row .bar-w i.read:not(:last-child) { border-radius: 0; }
+.day-row .prog { margin-top: 4px; }
+.plan-next .today > .day-row { box-shadow: inset -4px 0 0 var(--accent); padding-inline-start: 12px; }
+.plan-next .today .dn b { color: var(--accent); }
+.plan-next .legend.inline { margin-top: 12px; }
 .day-row .val { flex: none; width: 104px; font-size: 15px; font-weight: 600; }
 .day-row.off .mid { color: var(--muted); }
 .plan-next .today-list { padding-inline-start: 16px; border-bottom: 1px solid var(--line); }
