@@ -227,17 +227,22 @@ function catchUpCard() {
   if (from < 0) return '';
   const left = last => parshiot.reduce((n, p) => n + (p.id <= last ? 7 - doneCount(p.id) : 0), 0);
   if (from === 0 || !left(all[from - 1].id)) return ''; // nothing to catch up
+  // reading time by word count (stats.js); the texts load once, then the screen is drawn again
+  const timed = aliyahData && medianWords;
+  if (!timed) getMedianWords().then(() => { if (statsTab === 'progress' && !$('#statsView').hidden) renderStats(); }, () => {});
+  const minutesLeft = last => aliyahData.reduce((m, x) => m + (x.pid <= last && !isRead(x.pid, x.i) ? x.words : 0), 0) * medianMin() / medianWords;
   const names = ['שבוע', 'שבועיים', '3 שבועות', '4 שבועות'];
   const tiles = all.slice(from, from + 4).map((s, i) => {
     const n = left(s.id), days = Math.round((s.date - today) / 864e5) + (today.getDay() === 6 ? 0 : 1);
-    const perDay = Math.ceil(n / days);
+    const perDay = Math.ceil(n / days), min = timed ? minutesLeft(s.id) : 0;
     return `<div class="tile"><span class="plan-name">${names[i]}</span><b>${perDay}</b><span>${perDay === 1 ? 'עלייה' : 'עליות'} ביום</span>
-      <span class="plan-sub">עד שבת ${s.date.getDate()}.${s.date.getMonth() + 1}<br>כולל פרשת ${parshiot[s.id].he}<br>${n} עליות ב־${days} ימים<br>ממוצע מדויק: ${(n / days).toFixed(1)}</span></div>`;
+      ${timed ? `<span class="plan-time"><strong>${fmtMin(min / days)}</strong> ביום בממוצע</span><span class="plan-time">סה״כ נשאר: <strong>${fmtMin(min)}</strong></span>` : ''}
+      <span class="plan-sub">עד שבת ${s.date.getDate()}.${s.date.getMonth() + 1}<br>כולל פרשת ${parshiot[s.id].he}<br>${n} עליות ב־${days} ימים<br>בממוצע ${(n / days).toFixed(1)} עליות ביום</span></div>`;
   }).join('');
   return `<div class="card plan-card">
     <h3>חזרה לקצב של פרשת השבוע</h3>
     <div class="tiles four">${tiles}</div>
-    <p class="note" style="margin-top:6px">כולל ההשלמות וגם הפרשות שייקראו עד אז. ${today.getDay() === 6 ? 'הספירה מתחילה ממחר' : 'הספירה כוללת את היום'}, ועד שבת עצמה.</p>
+    <p class="note" style="margin-top:6px">כולל ההשלמות וגם הפרשות שייקראו עד אז. ${today.getDay() === 6 ? 'הספירה מתחילה ממחר' : 'הספירה כוללת את היום'}, ועד שבת עצמה.${timed ? `<br>הזמנים משוערים לפי אורך העליות שנותרו, ${medianMin()} דק׳ לעלייה באורך חציוני (אפשר לשנות בכפתור ⏱ זמן).` : ''}</p>
   </div>`;
 }
 
