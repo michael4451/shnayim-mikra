@@ -506,7 +506,17 @@ html::-webkit-scrollbar { display: none; }
 .plan-today h3 b { color: var(--accent); }
 .today-list { text-align: start; }
 .today-list .track-row:last-child { border-bottom: 0; }
-.today-list .info small { display: block; font-size: 14px; color: var(--muted); }
+.today-list .track-row .info { flex: 0 0 290px; }
+.today-list .len { flex: 1; min-width: 0; }
+.today-list .bar-w { display: block; }
+.today-list .bar-w i { display: block; height: 12px; min-width: 4px; border-radius: 4px 0 0 4px; background: var(--c-owed); }
+.today-list .done .bar-w i { background: var(--c-done); }
+.today-list .len small { display: block; margin-top: 3px; font-size: 14px; color: var(--muted); }
+@media (max-width: 700px) {
+  .today-list .track-row { flex-wrap: wrap; gap: 6px 12px; }
+  .today-list .track-row .info { flex: 1; }
+  .today-list .len { order: 3; flex: 0 0 100%; }
+}
 .plan-calc { margin-top: 14px; text-align: start; }
 .plan-calc summary { cursor: pointer; min-height: 32px; line-height: 32px; font-size: 16px; font-weight: 600; color: var(--accent); }
 .plan-calc .steps { margin: 8px 0 0; padding-inline-start: 22px; }

@@ -336,6 +336,8 @@ function todayList(p) {
 }
 function todayCard(p, list, readToday) {
   const mins = l => l.reduce((t, x) => t + x.words, 0) * medianMin() / medianWords;
+  // a full bar is the longest aliyah in the list, but never less than twice the median one
+  const scale = Math.max(2 * medianWords, ...list.map(x => x.words));
   const todo = list.filter(x => !isRead(x.pid, x.i)), n = readToday.length;
   const status = !todo.length ? '<span class="good-msg">סיימת את המכסה להיום. כל הכבוד!</span>'
     : `${n ? `נקראו <b>${n}</b> מתוך <b>${list.length}</b> · נשארו` : `<b>${list.length === 1 ? 'עלייה אחת' : list.length + ' עליות'}</b> ·`} בערך <b>${fmtMin(mins(todo))}</b>`;
@@ -345,7 +347,8 @@ function todayCard(p, list, readToday) {
     <div class="today-list">${list.map(x => {
       const done = isRead(x.pid, x.i), ps = parshiot[x.pid], key = `${x.pid}:${x.i}`;
       return `<div class="track-row ${done ? 'done' : ''}">
-        <div class="info"><b>${ps.he} · ${ALIYA_NAMES[x.i]}</b><span>${rangeHe(ps, ps.aliyot[x.i])}</span><small>${done ? 'נקראה ✓' : fmtMin(x.words * medianMin() / medianWords)}</small></div>
+        <div class="info"><b>${ps.he} · ${ALIYA_NAMES[x.i]}</b><span>${rangeHe(ps, ps.aliyot[x.i])}</span></div>
+        <div class="len"><span class="bar-w"><i style="width:${x.words / scale * 100}%"></i></span><small>${fmtMin(x.words * medianMin() / medianWords)}${done ? ' · נקראה ✓' : ''}</small></div>
         <button class="go" data-open="${key}">${done ? 'פתח' : 'קרא'}</button>
       </div>`;
     }).join('')}</div>
