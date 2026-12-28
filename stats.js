@@ -345,8 +345,7 @@ function todayCard(p, list, readToday) {
     <div class="today-list">${list.map(x => {
       const done = isRead(x.pid, x.i), ps = parshiot[x.pid], key = `${x.pid}:${x.i}`;
       return `<div class="track-row ${done ? 'done' : ''}">
-        <button class="check" data-mark="${key}" aria-pressed="${done}" aria-label="סימון ${ps.he} ${ALIYA_NAMES[x.i]} כנקרא">${done ? '✓' : ''}</button>
-        <div class="info"><b>${ps.he} · ${ALIYA_NAMES[x.i]}</b><span>${rangeHe(ps, ps.aliyot[x.i])}</span><small>${fmtMin(x.words * medianMin() / medianWords)}</small></div>
+        <div class="info"><b>${ps.he} · ${ALIYA_NAMES[x.i]}</b><span>${rangeHe(ps, ps.aliyot[x.i])}</span><small>${done ? 'נקראה ✓' : fmtMin(x.words * medianMin() / medianWords)}</small></div>
         <button class="go" data-open="${key}">${done ? 'פתח' : 'קרא'}</button>
       </div>`;
     }).join('')}</div>
@@ -418,10 +417,6 @@ async function renderPlan() {
     </div>
     <p class="note">הזמנים משוערים לפי אורך העליות שנותרו, כולל קריאת המקרא פעמיים והתרגום.</p>`;
   $('.plan-calc').ontoggle = e => { settings.planCalc = e.target.open; saveSettings(); };
-  body.querySelectorAll('[data-mark]').forEach(b => b.onclick = () => {
-    const [pid, i] = b.dataset.mark.split(':').map(Number);
-    markAliyah(pid, i, !isRead(pid, i)); renderPlan();
-  });
   body.querySelectorAll('[data-open]').forEach(b => b.onclick = () => {
     const [pid, i] = b.dataset.open.split(':').map(Number);
     closeStats(); openAliyah(pid, i);

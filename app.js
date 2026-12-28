@@ -522,14 +522,6 @@ function renderTracker() {
   $('#trackList').querySelectorAll('.check').forEach(b => b.onclick = () => setDone(+b.dataset.i, !pr.done[+b.dataset.i]));
   $('#trackList').querySelectorAll('.go').forEach(b => b.onclick = () => { closePanels(); jumpAliyah(+b.dataset.go); });
 }
-// marks an aliyah of any parsha, also one that is not open in the reader
-function markAliyah(pid, i, val) {
-  if (cur && cur.id === pid) { setDone(i, val); return; }
-  ensureDayStart();
-  const pr = prog(pid);
-  pr.done[i] = val; pr.t = Date.now();
-  saveProgress();
-}
 // opens an aliyah, at the saved verse if reading stopped inside it
 async function openAliyah(pid, i) {
   const pr = prog(pid);
