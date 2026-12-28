@@ -249,6 +249,7 @@ function catchUpPlans() {
     name: names[i], date: s.date, last: s.id, lastPast, owed, total: left(s.id),
     days: Math.round((s.date - today) / 864e5) + (today.getDay() === 6 ? 0 : 1),
     fromTomorrow: today.getDay() === 6,
+    weeks: all.slice(from), // coming Shabbatot, for what may already be read on each day
   }));
 }
 

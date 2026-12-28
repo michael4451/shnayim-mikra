@@ -327,31 +327,75 @@ function planCalc(p) {
   </details>`;
 }
 
-// Today's share of a plan: what was read today counts first, then the next unread aliyot in the order of the Torah.
-function todayList(p) {
+// The whole plan, day by day: today's share (what was read today counts first), then every day until the last Shabbat.
+// Aliyot go in the order of the Torah. Each day takes its share of what is left by then, the same way the app
+// will calculate it when that day comes, and no parsha is given before its own week.
+function planDays(p) {
   const pool = aliyahData.filter(x => x.pid <= p.last && unreadAtStart(x.pid, x.i));
   const readToday = pool.filter(x => isRead(x.pid, x.i));
-  const next = pool.filter(x => !isRead(x.pid, x.i)).slice(0, Math.max(0, p.perDay - readToday.length));
-  return { readToday, list: [...readToday, ...next].sort((a, b) => a.pid - b.pid || a.i - b.i) };
+  const queue = pool.filter(x => !isRead(x.pid, x.i));
+  const days = [];
+  for (let k = 0; k < p.days; k++) {
+    const date = new Date(); date.setHours(12, 0, 0, 0);
+    date.setDate(date.getDate() + k + (p.fromTomorrow ? 1 : 0));
+    const week = p.weeks.find(s => s.date >= date), open = p.weeks.find(s => s.date >= date && s.reg);
+    const max = open ? open.id : p.last;
+    let left = k ? Math.ceil(queue.length / (p.days - k)) : p.perDay - readToday.length;
+    const list = k ? [] : [...readToday];
+    while (left-- > 0 && queue.length && queue[0].pid <= max) list.push(queue.shift());
+    list.sort((a, b) => a.pid - b.pid || a.i - b.i);
+    days.push({ date, week, list });
+  }
+  return { readToday, days };
 }
-function todayCard(p, list, readToday) {
-  const mins = l => l.reduce((t, x) => t + x.words, 0) * medianMin() / medianWords;
-  // a full bar is the longest aliyah in the list, but never less than twice the median one
-  const scale = Math.max(2 * medianWords, ...list.map(x => x.words));
+const minutesOf = list => list.reduce((t, x) => t + x.words, 0) * medianMin() / medianWords;
+// rows of aliyot with length bars; a full bar is `scale` words
+function aliyahRows(list, scale) {
+  return `<div class="today-list">${list.map(x => {
+    const done = isRead(x.pid, x.i), ps = parshiot[x.pid];
+    return `<div class="track-row ${done ? 'done' : ''}">
+        <div class="info"><b>${ps.he} · ${ALIYA_NAMES[x.i]}</b><span>${rangeHe(ps, ps.aliyot[x.i])}</span></div>
+        <div class="len"><span class="bar-w"><i style="width:${x.words / scale * 100}%"></i></span><small>${fmtMin(minutesOf([x]))}${done ? ' · נקראה ✓' : ''}</small></div>
+        <button class="go" data-open="${x.pid}:${x.i}">${done ? 'פתח' : 'קרא'}</button>
+      </div>`;
+  }).join('')}</div>`;
+}
+const countHe = n => (n === 1 ? 'עלייה אחת' : `${n} עליות`);
+function todayCard(p, list, readToday, scale) {
   const todo = list.filter(x => !isRead(x.pid, x.i)), n = readToday.length;
   const status = !todo.length ? '<span class="good-msg">סיימת את המכסה להיום. כל הכבוד!</span>'
-    : `${n ? `נקראו <b>${n}</b> מתוך <b>${list.length}</b> · נשארו` : `<b>${list.length === 1 ? 'עלייה אחת' : list.length + ' עליות'}</b> ·`} בערך <b>${fmtMin(mins(todo))}</b>`;
+    : `${n ? `נקראו <b>${n}</b> מתוך <b>${list.length}</b> · נשארו` : `<b>${countHe(list.length)}</b> ·`} בערך <b>${fmtMin(minutesOf(todo))}</b>`;
   return `<div class="card plan-today">
     <h3>${p.fromTomorrow ? 'מה לקרוא מחר' : 'מה לקרוא היום'} <b>(${p.name})</b></h3>
     <p class="plan-goal">${status}</p>
-    <div class="today-list">${list.map(x => {
-      const done = isRead(x.pid, x.i), ps = parshiot[x.pid], key = `${x.pid}:${x.i}`;
-      return `<div class="track-row ${done ? 'done' : ''}">
-        <div class="info"><b>${ps.he} · ${ALIYA_NAMES[x.i]}</b><span>${rangeHe(ps, ps.aliyot[x.i])}</span></div>
-        <div class="len"><span class="bar-w"><i style="width:${x.words / scale * 100}%"></i></span><small>${fmtMin(x.words * medianMin() / medianWords)}${done ? ' · נקראה ✓' : ''}</small></div>
-        <button class="go" data-open="${key}">${done ? 'פתח' : 'קרא'}</button>
-      </div>`;
-    }).join('')}</div>
+    ${aliyahRows(list, scale)}
+  </div>`;
+}
+// The days after today, grouped by week; a tap on a day opens its aliyot.
+function nextDaysCard(p, days, scale) {
+  while (days.length && !days[days.length - 1].list.length) days = days.slice(0, -1);
+  if (!days.length) return '';
+  const maxDay = Math.max(...days.map(d => minutesOf(d.list)));
+  const span = l => {
+    const a = l[0], b = l[l.length - 1], nm = x => `${parshiot[x.pid].he} ${ALIYA_NAMES[x.i]}`;
+    return a === b ? nm(a) : a.pid === b.pid ? `${nm(a)} – ${ALIYA_NAMES[b.i]}` : `${nm(a)} – ${nm(b)}`;
+  };
+  const dm = d => `${d.getDate()}.${d.getMonth() + 1}`;
+  let week = null;
+  return `<div class="card plan-next">
+    <h3>הימים הבאים <b>(${p.name})</b></h3>
+    ${days.map(d => {
+      const head = d.week !== week ? `<div class="wk">עד שבת ${dm(d.week.date)}${d.week.reg ? ` · פרשת ${parshiot[d.week.id].he}` : ''}</div>` : '';
+      week = d.week;
+      const name = `<span class="dn"><b>${d.date.toLocaleDateString('he-IL', { weekday: 'long' })}</b><small>${dm(d.date)}</small></span>`;
+      if (!d.list.length) return `${head}<div class="day-row off">${name}<span class="mid">אין מה להשלים ביום זה</span></div>`;
+      const min = minutesOf(d.list);
+      return `${head}<details><summary class="day-row">${name}
+          <span class="mid"><span class="what">${span(d.list)}</span><span class="bar-w"><i style="width:${min / maxDay * 100}%"></i></span></span>
+          <span class="val">${countHe(d.list.length)}<small>${fmtMin(min)}</small></span></summary>
+        ${aliyahRows(d.list, scale)}</details>`;
+    }).join('')}
+    <p class="note">הקש על יום כדי לראות את העליות שלו. הלוח מניח שתשלים כל יום את המכסה, ומתעדכן לפי מה שתקרא בפועל.</p>
   </div>`;
 }
 
@@ -374,7 +418,9 @@ async function renderPlan() {
   const aliyot = n => (n === 1 ? 'עלייה אחת' : `${n} עליות`);
   const maxDay = Math.max(...plans.map(p => p.min / p.days));
   const sel = Math.min(settings.planWeeks ?? 1, plans.length - 1), p = plans[sel], next = p.total - p.owed;
-  const { list, readToday } = todayList(p);
+  const { days, readToday } = planDays(p);
+  // a full aliyah bar is the longest one in the plan, but never less than twice the median aliyah
+  const scale = Math.max(2 * medianWords, ...days.flatMap(d => d.list.map(x => x.words)));
   const day = p.date.toLocaleDateString('he-IL', { day: 'numeric', month: 'long' });
   body.innerHTML = `
     <div class="card">
@@ -388,7 +434,8 @@ async function renderPlan() {
       </div>
       <p class="note">אורך הפס: זמן קריאה ממוצע ליום. הקש על שורה לפרטים.</p>
     </div>
-    ${todayCard(p, list, readToday)}
+    ${todayCard(p, days[0].list, readToday, scale)}
+    ${nextDaysCard(p, days.slice(1), scale)}
     <div class="card plan-detail">
       <h3>התוכנית: <b>${p.name}</b></h3>
       <p class="plan-goal">עד שבת, ${day} · כולל פרשת ${parshiot[p.last].he}</p>
