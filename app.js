@@ -174,6 +174,73 @@ function aliyotCard(d) {
   </div>`;
 }
 
+// ---------- catching up with the weekly parsha ----------
+// Every Shabbat of the cycle that starts on 22 Tishrei `start`, with the last parsha id read by then.
+// Computed locally so that it covers the coming weeks and works offline.
+function shabbatSchedule(start, diaspora) {
+  const d = new Date(start); d.setHours(12, 0, 0, 0);
+  const all = [];      // { date, reg: has a weekly parsha }
+  let leap = false, beforePesach = 0, pesachShabbat = false, shavuot2Shabbat = false, afterRH = 0, reg = 0;
+  for (let i = 0; i < 400; i++) {
+    d.setDate(d.getDate() + 1);
+    const sat = d.getDay() === 6;
+    if (!sat && i % 7) continue; // weekdays matter only for spotting a leap year
+    const h = hebParts(d), day = +h.day, tishri = /^Tishri/.test(h.month) && i > 300;
+    if (h.month === 'Adar II') leap = true;
+    if (tishri && day >= 15) break;
+    if (!sat) continue;
+    const pesach = h.month === 'Nisan' && day >= 15 && day <= (diaspora ? 22 : 21);
+    const shavuot = h.month === 'Sivan' && (day === 6 || (diaspora && day === 7));
+    if (h.month === 'Nisan' && day === 15) pesachShabbat = true;
+    if (shavuot && day === 7) shavuot2Shabbat = true;
+    const isReg = !pesach && !shavuot && !(tishri && (day === 1 || day === 10));
+    if (isReg) {
+      reg++;
+      if (tishri) afterRH++;
+      if (/^(Tishri|Heshvan|Kislev|Tevet|Shevat|Adar|Adar I|Adar II)$/.test(h.month) && !tishri || (h.month === 'Nisan' && day < 15)) beforePesach++;
+    }
+    all.push({ date: new Date(d), reg: isReg });
+  }
+  const joined = new Set(); // first id of each double parsha
+  if (!leap) {
+    if (beforePesach < 25) joined.add(21);                 // ויקהל–פקודי
+    joined.add(26); joined.add(28);                        // תזריע–מצורע, אחרי מות–קדושים
+    if (diaspora || !pesachShabbat) joined.add(31);        // בהר–בחוקותי
+  }
+  if (shavuot2Shabbat) joined.add(38);                     // חקת–בלק
+  if (afterRH < 2) joined.add(50);                         // נצבים–וילך
+  if (53 - joined.size > reg) joined.add(41);              // מטות–מסעי
+  let id = -1;
+  for (const s of all) {
+    if (s.reg) id += joined.has(id + 1) ? 2 : 1;
+    s.id = id;
+  }
+  return all;
+}
+
+// Aliyot per day needed to be level with the weekly parsha by the 1st–4th coming Shabbat.
+function catchUpCard() {
+  const today = new Date(); today.setHours(12, 0, 0, 0);
+  const all = shabbatSchedule(cycle().start, settings.diaspora);
+  // on Shabbat itself the plan starts tomorrow
+  const from = all.findIndex(s => s.date > today);
+  if (from < 0) return '';
+  const left = last => parshiot.reduce((n, p) => n + (p.id <= last ? 7 - doneCount(p.id) : 0), 0);
+  if (from === 0 || !left(all[from - 1].id)) return ''; // nothing to catch up
+  const names = ['שבוע', 'שבועיים', '3 שבועות', '4 שבועות'];
+  const tiles = all.slice(from, from + 4).map((s, i) => {
+    const n = left(s.id), days = Math.round((s.date - today) / 864e5) + (today.getDay() === 6 ? 0 : 1);
+    const perDay = Math.ceil(n / days);
+    return `<div class="tile"><span class="plan-name">${names[i]}</span><b>${perDay}</b><span>${perDay === 1 ? 'עלייה' : 'עליות'} ביום</span>
+      <span class="plan-sub">עד שבת ${s.date.getDate()}.${s.date.getMonth() + 1}<br>כולל פרשת ${parshiot[s.id].he}<br>${n} עליות ב־${days} ימים<br>ממוצע מדויק: ${(n / days).toFixed(1)}</span></div>`;
+  }).join('');
+  return `<div class="card plan-card">
+    <h3>חזרה לקצב של פרשת השבוע</h3>
+    <div class="tiles four">${tiles}</div>
+    <p class="note" style="margin-top:6px">כולל ההשלמות וגם הפרשות שייקראו עד אז. ${today.getDay() === 6 ? 'הספירה מתחילה ממחר' : 'הספירה כוללת את היום'}, ועד שבת עצמה.</p>
+  </div>`;
+}
+
 let statsTab = 'progress'; // 'progress' | 'stats' | 'rank'
 function renderStats() {
   document.querySelectorAll('#statsTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === statsTab));
@@ -204,7 +271,7 @@ function renderStats() {
   let html = '';
   if (!d) {
     html = `<div class="cards"><div class="card">${unitToggle}${donut([{ value: yearDone, color: cDone, label: doneLabel }], yearTotal, 220, `${yearDone}/${yearTotal}`, yearSub)}</div></div>
-      <p class="where">פרשת השבוע עדיין לא ידועה. יש להתחבר לאינטרנט פעם אחת כדי לחשב מה נשאר להשלים.</p>`;
+      <p class="where">פרשת השבוע עדיין לא ידועה. יש להתחבר לאינטרנט פעם אחת כדי לחשב מה נשאר להשלים.</p>${catchUpCard()}`;
   } else {
     const owed = d.owed.length;
     const yearOwed = byAliyot ? d.past.reduce((s, p) => s + 7 - doneCount(p.id), 0) : owed;
@@ -232,6 +299,7 @@ function renderStats() {
         <button class="primary" data-read="${d.thisWeek.find(p => doneCount(p.id) < 7)?.id ?? d.thisWeek[0].id}">${weekN === weekTotal ? 'הושלמה ✓ · פתח' : weekN ? 'המשך לקרוא ←' : 'התחל לקרוא ←'}</button>
       </div>
     </div>
+    ${catchUpCard()}
     ${aliyotCard(d)}
     ${d.current ? '' : '<p class="note">לפי פרשת השבוע האחרונה שנשמרה (אין חיבור לאינטרנט).</p>'}
     <h3 class="sec">נשאר להשלים${owed ? ` (${owed})` : ''}</h3>`;

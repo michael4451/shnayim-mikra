@@ -296,6 +296,10 @@ h3.sec { font-size: 16px; color: var(--muted); margin: 26px 0 8px; font-weight: 
 .mini i.on { background: var(--c-done); }
 .good-msg { color: var(--c-done); font-weight: 600; }
 .weekly .summary { margin-top: 8px; background: var(--chip); color: var(--accent); border: 1px solid var(--line); }
+.plan-card { margin-top: 14px; }
+.tile span.plan-name, .tile span.plan-sub { display: block; }
+.tile span.plan-name { font-size: 15px; font-weight: 600; color: var(--accent); margin-bottom: 4px; }
+.tile span.plan-sub { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); line-height: 1.6; }
 @media (max-width: 640px) {
   .cards { grid-template-columns: 1fr; }
   .view-bar .spacer { display: none; }
