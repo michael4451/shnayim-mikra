@@ -297,6 +297,73 @@ async function renderTime() {
 }
 $('#btnTime').onclick = async () => { if (!cur) return; openPanel('#timePanel'); await renderTime(); };
 
+// ---------- catching-up tab: choose a time span, see what it takes per day ----------
+async function renderPlan() {
+  $('#statsTitle').textContent = 'חזרה לקצב של פרשת השבוע';
+  const body = $('#statsBody');
+  if (!medianWords) body.innerHTML = '<p class="where">מחשב…</p>';
+  try { await getMedianWords(); } catch {
+    if (statsTab === 'plan') body.innerHTML = '<p class="where">לא ניתן לטעון את הטקסטים. יש להתחבר לאינטרנט ולנסות שוב.</p>';
+    return;
+  }
+  if (statsTab !== 'plan' || $('#statsView').hidden) return;
+  const plans = catchUpPlans();
+  if (!plans) { body.innerHTML = '<p class="where good-msg">אין מה להשלים: אתה בקצב של פרשת השבוע. כל הכבוד!</p>'; return; }
+  for (const p of plans) {
+    p.min = aliyahData.reduce((m, x) => m + (x.pid <= p.last && !isRead(x.pid, x.i) ? x.words : 0), 0) * medianMin() / medianWords;
+    p.perDay = Math.ceil(p.total / p.days);
+  }
+  const aliyot = n => (n === 1 ? 'עלייה אחת' : `${n} עליות`);
+  const maxDay = Math.max(...plans.map(p => p.min / p.days));
+  const sel = Math.min(settings.planWeeks ?? 1, plans.length - 1), p = plans[sel], next = p.total - p.owed;
+  const day = p.date.toLocaleDateString('he-IL', { day: 'numeric', month: 'long' });
+  body.innerHTML = `
+    <div class="card">
+      <h3>תוך כמה זמן תרצה לחזור לקצב?</h3>
+      <div class="plan-opts">${plans.map((x, i) => `
+        <button class="plan-opt ${i === sel ? 'on' : ''}" data-plan="${i}" aria-pressed="${i === sel}">
+          <span class="nm">${x.name}</span>
+          <span class="bar-w"><i style="width:${x.min / x.days / maxDay * 100}%"></i></span>
+          <span class="val">${fmtMin(x.min / x.days)}<small>${aliyot(x.perDay)} ביום</small></span>
+        </button>`).join('')}
+      </div>
+      <p class="note">אורך הפס: זמן קריאה ממוצע ליום. הקש על שורה לפרטים.</p>
+    </div>
+    <div class="card plan-detail">
+      <h3>התוכנית: <b>${p.name}</b></h3>
+      <p class="plan-goal">עד שבת, ${day} · כולל פרשת ${parshiot[p.last].he}</p>
+      <div class="plan-big">
+        <div class="tile"><b>${p.perDay}</b><span>${p.perDay === 1 ? 'עלייה' : 'עליות'} ביום${p.total % p.days ? ` (בממוצע ${(p.total / p.days).toFixed(1)})` : ''}</span></div>
+        <div class="tile"><b>${fmtMin(p.min / p.days)}</b><span>קריאה ביום, בממוצע</span></div>
+      </div>
+      <div class="tiles">
+        <div class="tile"><b>${p.total}</b><span>עליות נותרו</span></div>
+        <div class="tile"><b>${fmtMin(p.min)}</b><span>זמן קריאה כולל</span></div>
+        <div class="tile"><b>${p.days}</b><span>ימים, ${p.fromTomorrow ? 'החל ממחר' : 'כולל היום'}</span></div>
+      </div>
+      <div class="plan-split" role="img" aria-label="${p.owed} עליות להשלמה, ${next} עליות של הפרשות עד אז">
+        <i style="flex:${p.owed}"></i>${next ? `<i class="next" style="flex:${next}"></i>` : ''}
+      </div>
+      <ul class="legend">
+        <li><i style="background:var(--c-owed)"></i>השלמת פרשות קודמות<b>${p.owed}</b></li>
+        <li><i class="track"></i>הפרשות שייקראו עד אז<b>${next}</b></li>
+      </ul>
+    </div>
+    <div class="row time-base">
+      <span>עלייה באורך חציוני (${medianWords} מילים) לוקחת לי</span>
+      <div class="seg">
+        <button data-med="-1" aria-label="פחות">−</button>
+        <span class="val">${medianMin()} דק׳</span>
+        <button data-med="1" aria-label="יותר">+</button>
+      </div>
+    </div>
+    <p class="note">הזמנים משוערים לפי אורך העליות שנותרו, כולל קריאת המקרא פעמיים והתרגום.</p>`;
+  body.querySelectorAll('[data-plan]').forEach(b => b.onclick = () => { settings.planWeeks = +b.dataset.plan; saveSettings(); renderPlan(); });
+  body.querySelectorAll('[data-med]').forEach(b => b.onclick = () => {
+    settings.medianMin = Math.min(60, Math.max(1, medianMin() + +b.dataset.med)); saveSettings(); renderPlan(); onScroll();
+  });
+}
+
 // ---------- ranking tab: histogram by words + all aliyot from the longest to the shortest ----------
 async function renderRanking() {
   $('#statsTitle').textContent = 'דירוג העליות לפי אורך';

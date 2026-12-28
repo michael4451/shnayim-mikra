@@ -218,37 +218,27 @@ function shabbatSchedule(start, diaspora) {
   return all;
 }
 
-// Aliyot per day needed to be level with the weekly parsha by the 1st–4th coming Shabbat.
-function catchUpCard() {
+// Plans for being level with the weekly parsha by the 1st–4th coming Shabbat; null when nothing is owed.
+function catchUpPlans() {
   const today = new Date(); today.setHours(12, 0, 0, 0);
   const all = shabbatSchedule(cycle().start, settings.diaspora);
-  // on Shabbat itself the plan starts tomorrow
-  const from = all.findIndex(s => s.date > today);
-  if (from < 0) return '';
+  const from = all.findIndex(s => s.date > today); // on Shabbat itself the plan starts tomorrow
+  if (from < 1) return null;
   const left = last => parshiot.reduce((n, p) => n + (p.id <= last ? 7 - doneCount(p.id) : 0), 0);
-  if (from === 0 || !left(all[from - 1].id)) return ''; // nothing to catch up
-  // reading time by word count (stats.js); the texts load once, then the screen is drawn again
-  const timed = aliyahData && medianWords;
-  if (!timed) getMedianWords().then(() => { if (statsTab === 'progress' && !$('#statsView').hidden) renderStats(); }, () => {});
-  const minutesLeft = last => aliyahData.reduce((m, x) => m + (x.pid <= last && !isRead(x.pid, x.i) ? x.words : 0), 0) * medianMin() / medianWords;
+  const lastPast = all[from - 1].id, owed = left(lastPast);
+  if (!owed) return null;
   const names = ['שבוע', 'שבועיים', '3 שבועות', '4 שבועות'];
-  const tiles = all.slice(from, from + 4).map((s, i) => {
-    const n = left(s.id), days = Math.round((s.date - today) / 864e5) + (today.getDay() === 6 ? 0 : 1);
-    const perDay = Math.ceil(n / days), min = timed ? minutesLeft(s.id) : 0;
-    return `<div class="tile"><span class="plan-name">${names[i]}</span><b>${perDay}</b><span>${perDay === 1 ? 'עלייה' : 'עליות'} ביום</span>
-      ${timed ? `<span class="plan-time"><strong>${fmtMin(min / days)}</strong> ביום בממוצע</span><span class="plan-time">סה״כ נשאר: <strong>${fmtMin(min)}</strong></span>` : ''}
-      <span class="plan-sub">עד שבת ${s.date.getDate()}.${s.date.getMonth() + 1}<br>כולל פרשת ${parshiot[s.id].he}<br>${n} עליות ב־${days} ימים<br>בממוצע ${(n / days).toFixed(1)} עליות ביום</span></div>`;
-  }).join('');
-  return `<div class="card plan-card">
-    <h3>חזרה לקצב של פרשת השבוע</h3>
-    <div class="tiles four">${tiles}</div>
-    <p class="note" style="margin-top:6px">כולל ההשלמות וגם הפרשות שייקראו עד אז. ${today.getDay() === 6 ? 'הספירה מתחילה ממחר' : 'הספירה כוללת את היום'}, ועד שבת עצמה.${timed ? `<br>הזמנים משוערים לפי אורך העליות שנותרו, ${medianMin()} דק׳ לעלייה באורך חציוני (אפשר לשנות בכפתור ⏱ זמן).` : ''}</p>
-  </div>`;
+  return all.slice(from, from + 4).map((s, i) => ({
+    name: names[i], date: s.date, last: s.id, lastPast, owed, total: left(s.id),
+    days: Math.round((s.date - today) / 864e5) + (today.getDay() === 6 ? 0 : 1),
+    fromTomorrow: today.getDay() === 6,
+  }));
 }
 
-let statsTab = 'progress'; // 'progress' | 'stats' | 'rank'
+let statsTab = 'progress'; // 'progress' | 'plan' | 'stats' | 'rank'
 function renderStats() {
   document.querySelectorAll('#statsTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === statsTab));
+  if (statsTab === 'plan') { renderPlan(); return; }         // stats.js
   if (statsTab === 'stats') { renderAliyahStats(); return; } // stats.js
   if (statsTab === 'rank') { renderRanking(); return; }      // stats.js
   const c = cycle(), d = deficit();
@@ -276,7 +266,7 @@ function renderStats() {
   let html = '';
   if (!d) {
     html = `<div class="cards"><div class="card">${unitToggle}${donut([{ value: yearDone, color: cDone, label: doneLabel }], yearTotal, 220, `${yearDone}/${yearTotal}`, yearSub)}</div></div>
-      <p class="where">פרשת השבוע עדיין לא ידועה. יש להתחבר לאינטרנט פעם אחת כדי לחשב מה נשאר להשלים.</p>${catchUpCard()}`;
+      <p class="where">פרשת השבוע עדיין לא ידועה. יש להתחבר לאינטרנט פעם אחת כדי לחשב מה נשאר להשלים.</p>`;
   } else {
     const owed = d.owed.length;
     const yearOwed = byAliyot ? d.past.reduce((s, p) => s + 7 - doneCount(p.id), 0) : owed;
@@ -304,7 +294,6 @@ function renderStats() {
         <button class="primary" data-read="${d.thisWeek.find(p => doneCount(p.id) < 7)?.id ?? d.thisWeek[0].id}">${weekN === weekTotal ? 'הושלמה ✓ · פתח' : weekN ? 'המשך לקרוא ←' : 'התחל לקרוא ←'}</button>
       </div>
     </div>
-    ${catchUpCard()}
     ${aliyotCard(d)}
     ${d.current ? '' : '<p class="note">לפי פרשת השבוע האחרונה שנשמרה (אין חיבור לאינטרנט).</p>'}
     <h3 class="sec">נשאר להשלים${owed ? ` (${owed})` : ''}</h3>`;
