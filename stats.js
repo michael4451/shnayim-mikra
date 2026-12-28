@@ -297,6 +297,36 @@ async function renderTime() {
 }
 $('#btnTime').onclick = async () => { if (!cur) return; openPanel('#timePanel'); await renderTime(); };
 
+// How the numbers of a catch-up plan are reached: the steps, then the unread aliyot of every parsha.
+function planCalc(p) {
+  const num = n => n.toLocaleString('en-US');
+  const f = s => `<bdi dir="ltr">${s}</bdi>`;
+  const rows = parshiot.filter(x => x.id <= p.last).map(x => {
+    const left = aliyahData.filter(a => a.pid === x.id && !isRead(a.pid, a.i));
+    return { he: x.he, id: x.id, n: left.length, words: left.reduce((t, a) => t + a.words, 0) };
+  }).filter(x => x.n);
+  const words = rows.reduce((t, x) => t + x.words, 0), mins = w => w * medianMin() / medianWords;
+  const step = (title, calc, res) => `<li><span>${title}</span><span class="calc">${calc}</span><b>${res}</b></li>`;
+  const group = (title, list) => list.length ? `<tr class="grp"><th colspan="4">${title}</th></tr>` + list.map(x =>
+    `<tr><td class="he">${x.he}</td><td>${x.n}</td><td>${num(x.words)}</td><td>${fmtMin(mins(x.words))}</td></tr>`).join('') : '';
+  return `<details class="card plan-calc" ${settings.planCalc ? 'open' : ''}>
+    <summary>פירוט החישוב</summary>
+    <ol class="steps">
+      ${step('עליות שנותרו', f(`${p.owed} + ${p.total - p.owed} = ${p.total}`), 'השלמה + הפרשות עד אז')}
+      ${step('ימים', `${p.fromTomorrow ? 'ממחר' : 'מהיום'} ועד שבת ${f(`${p.date.getDate()}.${p.date.getMonth() + 1}`)}, כולל`, p.days)}
+      ${step('עליות ביום', f(`${p.total} ÷ ${p.days} = ${(p.total / p.days).toFixed(2)}`), p.total % p.days ? `מעוגל למעלה: ${p.perDay}` : p.perDay)}
+      ${step('זמן כולל', f(`${num(words)} × ${medianMin()} ÷ ${medianWords} = ${num(+p.min.toFixed(1))}`) + ' דק׳', fmtMin(p.min))}
+      ${step('זמן ביום', f(`${num(+p.min.toFixed(1))} ÷ ${p.days} = ${(p.min / p.days).toFixed(1)}`) + ' דק׳', fmtMin(p.min / p.days))}
+    </ol>
+    <p class="note">זמן כולל = מספר המילים שנותרו × ${medianMin()} דקות ÷ ${medianWords} מילים (עלייה באורך חציוני). המילים נספרות פעם אחת, לפי המקרא; ${medianMin()} הדקות כבר כוללות שניים מקרא ואחד תרגום.</p>
+    <table>
+      <thead><tr><th>פרשה</th><th>עליות</th><th>מילים</th><th>זמן</th></tr></thead>
+      <tbody>${group('השלמת פרשות קודמות', rows.filter(x => x.id <= p.lastPast))}${group('הפרשות שייקראו עד אז', rows.filter(x => x.id > p.lastPast))}</tbody>
+      <tfoot><tr><td>סה״כ</td><td>${p.total}</td><td>${num(words)}</td><td>${fmtMin(p.min)}</td></tr></tfoot>
+    </table>
+  </details>`;
+}
+
 // ---------- catching-up tab: choose a time span, see what it takes per day ----------
 async function renderPlan() {
   $('#statsTitle').textContent = 'חזרה לקצב של פרשת השבוע';
@@ -349,6 +379,7 @@ async function renderPlan() {
         <li><i class="track"></i>הפרשות שייקראו עד אז<b>${next}</b></li>
       </ul>
     </div>
+    ${planCalc(p)}
     <div class="row time-base">
       <span>עלייה באורך חציוני (${medianWords} מילים) לוקחת לי</span>
       <div class="seg">
@@ -358,6 +389,7 @@ async function renderPlan() {
       </div>
     </div>
     <p class="note">הזמנים משוערים לפי אורך העליות שנותרו, כולל קריאת המקרא פעמיים והתרגום.</p>`;
+  $('.plan-calc').ontoggle = e => { settings.planCalc = e.target.open; saveSettings(); };
   body.querySelectorAll('[data-plan]').forEach(b => b.onclick = () => { settings.planWeeks = +b.dataset.plan; saveSettings(); renderPlan(); });
   body.querySelectorAll('[data-med]').forEach(b => b.onclick = () => {
     settings.medianMin = Math.min(60, Math.max(1, medianMin() + +b.dataset.med)); saveSettings(); renderPlan(); onScroll();

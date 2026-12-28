@@ -502,6 +502,20 @@ html::-webkit-scrollbar { display: none; }
 .plan-split { display: flex; gap: 2px; height: 16px; }
 .plan-split i { display: block; border-radius: 3px; min-width: 4px; background: var(--c-owed); }
 .plan-split i.next { background: var(--track); }
+.plan-calc { margin-top: 14px; text-align: start; }
+.plan-calc summary { cursor: pointer; min-height: 32px; line-height: 32px; font-size: 16px; font-weight: 600; color: var(--accent); }
+.plan-calc .steps { margin: 8px 0 0; padding-inline-start: 22px; }
+.plan-calc .steps li { padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+.plan-calc .steps li > span:first-child { display: inline-block; width: 110px; color: var(--muted); }
+.plan-calc .calc { font-variant-numeric: tabular-nums; }
+.plan-calc .steps b { float: left; }
+.plan-calc .steps li::after { content: ""; display: block; clear: both; }
+.plan-calc table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 15px; font-variant-numeric: tabular-nums; }
+.plan-calc th, .plan-calc td { padding: 8px 6px; text-align: start; border-bottom: 1px solid var(--line); }
+.plan-calc thead th { font-size: 13px; color: var(--muted); font-weight: 600; }
+.plan-calc .grp th { background: var(--chip); font-size: 14px; color: var(--accent); }
+.plan-calc td.he { font-family: var(--hebrew); font-weight: 700; font-size: 17px; }
+.plan-calc tfoot td { font-weight: 700; border-bottom: 0; }
 @media (max-width: 640px) {
   .plan-opt { gap: 8px; padding: 8px; }
   .plan-opt .nm { width: 72px; font-size: 15px; }
@@ -511,4 +525,7 @@ html::-webkit-scrollbar { display: none; }
   .view-bar { flex-wrap: wrap; }
   .view-bar .tabs { width: 100%; }
   .view-bar .tabs button { flex: 1; padding: 7px 4px; font-size: 14px; }
+}
+@media (max-width: 640px) {
+  .plan-calc .steps li > span:first-child, .plan-calc .calc, .plan-calc .steps b { display: block; float: none; width: auto; line-height: 1.5; }
 }
