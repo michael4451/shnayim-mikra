@@ -502,6 +502,11 @@ html::-webkit-scrollbar { display: none; }
 .plan-split { display: flex; gap: 2px; height: 16px; }
 .plan-split i { display: block; border-radius: 3px; min-width: 4px; background: var(--c-owed); }
 .plan-split i.next { background: var(--track); }
+.plan-today { margin-top: 14px; }
+.plan-today h3 b { color: var(--accent); }
+.today-list { text-align: start; }
+.today-list .track-row:last-child { border-bottom: 0; }
+.today-list .info small { display: block; font-size: 14px; color: var(--muted); }
 .plan-calc { margin-top: 14px; text-align: start; }
 .plan-calc summary { cursor: pointer; min-height: 32px; line-height: 32px; font-size: 16px; font-weight: 600; color: var(--accent); }
 .plan-calc .steps { margin: 8px 0 0; padding-inline-start: 22px; }

@@ -218,13 +218,30 @@ function shabbatSchedule(start, diaspora) {
   return all;
 }
 
+// What was already read when today began, so that today's quota stays put while aliyot are being marked.
+let dayStart = store.get('dayStart', null); // { day, read: ['pid:i'] }
+function ensureDayStart() {
+  const day = new Date().toDateString();
+  if (dayStart && dayStart.day === day) return;
+  const read = [];
+  for (const p of parshiot) for (let i = 0; i < 7; i++) if (isRead(p.id, i)) read.push(`${p.id}:${i}`);
+  dayStart = { day, read };
+  store.set('dayStart', dayStart);
+}
+// Unread when today's reading began. On Shabbat the plan starts tomorrow, so it is simply what is unread now.
+function unreadAtStart(pid, i) {
+  if (!isRead(pid, i)) return true;
+  return new Date().getDay() !== 6 && !dayStart.read.includes(`${pid}:${i}`);
+}
+
 // Plans for being level with the weekly parsha by the 1st–4th coming Shabbat; null when nothing is owed.
 function catchUpPlans() {
+  ensureDayStart();
   const today = new Date(); today.setHours(12, 0, 0, 0);
   const all = shabbatSchedule(cycle().start, settings.diaspora);
   const from = all.findIndex(s => s.date > today); // on Shabbat itself the plan starts tomorrow
   if (from < 1) return null;
-  const left = last => parshiot.reduce((n, p) => n + (p.id <= last ? 7 - doneCount(p.id) : 0), 0);
+  const left = last => parshiot.reduce((n, p) => n + (p.id <= last ? [0, 1, 2, 3, 4, 5, 6].filter(i => unreadAtStart(p.id, i)).length : 0), 0);
   const lastPast = all[from - 1].id, owed = left(lastPast);
   if (!owed) return null;
   const names = ['שבוע', 'שבועיים', '3 שבועות', '4 שבועות'];
@@ -476,6 +493,7 @@ function resumePoint(pr, smooth = true) {
 }
 
 function setDone(i, val) {
+  ensureDayStart();
   const pr = prog(cur.id);
   pr.done[i] = val; pr.t = Date.now();
   saveProgress(); lastSaved = null; lastUiKey = null; onScroll();
@@ -503,6 +521,21 @@ function renderTracker() {
     </div>`).join('');
   $('#trackList').querySelectorAll('.check').forEach(b => b.onclick = () => setDone(+b.dataset.i, !pr.done[+b.dataset.i]));
   $('#trackList').querySelectorAll('.go').forEach(b => b.onclick = () => { closePanels(); jumpAliyah(+b.dataset.go); });
+}
+// marks an aliyah of any parsha, also one that is not open in the reader
+function markAliyah(pid, i, val) {
+  if (cur && cur.id === pid) { setDone(i, val); return; }
+  ensureDayStart();
+  const pr = prog(pid);
+  pr.done[i] = val; pr.t = Date.now();
+  saveProgress();
+}
+// opens an aliyah, at the saved verse if reading stopped inside it
+async function openAliyah(pid, i) {
+  const pr = prog(pid);
+  const at = pr.last && pr.lastA === i ? pr.last : null;
+  await openParsha(pid, at);
+  if (!at) showAliyah(i);
 }
 function jumpAliyah(i) { showAliyah(i); }
 

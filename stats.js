@@ -302,7 +302,7 @@ function planCalc(p) {
   const num = n => n.toLocaleString('en-US');
   const f = s => `<bdi dir="ltr">${s}</bdi>`;
   const rows = parshiot.filter(x => x.id <= p.last).map(x => {
-    const left = aliyahData.filter(a => a.pid === x.id && !isRead(a.pid, a.i));
+    const left = aliyahData.filter(a => a.pid === x.id && unreadAtStart(a.pid, a.i));
     return { he: x.he, id: x.id, n: left.length, words: left.reduce((t, a) => t + a.words, 0) };
   }).filter(x => x.n);
   const words = rows.reduce((t, x) => t + x.words, 0), mins = w => w * medianMin() / medianWords;
@@ -318,13 +318,39 @@ function planCalc(p) {
       ${step('זמן כולל', f(`${num(words)} × ${medianMin()} ÷ ${medianWords} = ${num(+p.min.toFixed(1))}`) + ' דק׳', fmtMin(p.min))}
       ${step('זמן ביום', f(`${num(+p.min.toFixed(1))} ÷ ${p.days} = ${(p.min / p.days).toFixed(1)}`) + ' דק׳', fmtMin(p.min / p.days))}
     </ol>
-    <p class="note">זמן כולל = מספר המילים שנותרו × ${medianMin()} דקות ÷ ${medianWords} מילים (עלייה באורך חציוני). המילים נספרות פעם אחת, לפי המקרא; ${medianMin()} הדקות כבר כוללות שניים מקרא ואחד תרגום.</p>
+    <p class="note">זמן כולל = מספר המילים שנותרו × ${medianMin()} דקות ÷ ${medianWords} מילים (עלייה באורך חציוני). המילים נספרות פעם אחת, לפי המקרא; ${medianMin()} הדקות כבר כוללות שניים מקרא ואחד תרגום.${p.fromTomorrow ? '' : ' החישוב הוא לפי המצב בתחילת היום, כדי שהמכסה לא תשתנה תוך כדי קריאה.'}</p>
     <table>
       <thead><tr><th>פרשה</th><th>עליות</th><th>מילים</th><th>זמן</th></tr></thead>
       <tbody>${group('השלמת פרשות קודמות', rows.filter(x => x.id <= p.lastPast))}${group('הפרשות שייקראו עד אז', rows.filter(x => x.id > p.lastPast))}</tbody>
       <tfoot><tr><td>סה״כ</td><td>${p.total}</td><td>${num(words)}</td><td>${fmtMin(p.min)}</td></tr></tfoot>
     </table>
   </details>`;
+}
+
+// Today's share of a plan: what was read today counts first, then the next unread aliyot in the order of the Torah.
+function todayList(p) {
+  const pool = aliyahData.filter(x => x.pid <= p.last && unreadAtStart(x.pid, x.i));
+  const readToday = pool.filter(x => isRead(x.pid, x.i));
+  const next = pool.filter(x => !isRead(x.pid, x.i)).slice(0, Math.max(0, p.perDay - readToday.length));
+  return { readToday, list: [...readToday, ...next].sort((a, b) => a.pid - b.pid || a.i - b.i) };
+}
+function todayCard(p, list, readToday) {
+  const mins = l => l.reduce((t, x) => t + x.words, 0) * medianMin() / medianWords;
+  const todo = list.filter(x => !isRead(x.pid, x.i)), n = readToday.length;
+  const status = !todo.length ? '<span class="good-msg">סיימת את המכסה להיום. כל הכבוד!</span>'
+    : `${n ? `נקראו <b>${n}</b> מתוך <b>${list.length}</b> · נשארו` : `<b>${list.length === 1 ? 'עלייה אחת' : list.length + ' עליות'}</b> ·`} בערך <b>${fmtMin(mins(todo))}</b>`;
+  return `<div class="card plan-today">
+    <h3>${p.fromTomorrow ? 'מה לקרוא מחר' : 'מה לקרוא היום'} <b>(${p.name})</b></h3>
+    <p class="plan-goal">${status}</p>
+    <div class="today-list">${list.map(x => {
+      const done = isRead(x.pid, x.i), ps = parshiot[x.pid], key = `${x.pid}:${x.i}`;
+      return `<div class="track-row ${done ? 'done' : ''}">
+        <button class="check" data-mark="${key}" aria-pressed="${done}" aria-label="סימון ${ps.he} ${ALIYA_NAMES[x.i]} כנקרא">${done ? '✓' : ''}</button>
+        <div class="info"><b>${ps.he} · ${ALIYA_NAMES[x.i]}</b><span>${rangeHe(ps, ps.aliyot[x.i])}</span><small>${fmtMin(x.words * medianMin() / medianWords)}</small></div>
+        <button class="go" data-open="${key}">${done ? 'פתח' : 'קרא'}</button>
+      </div>`;
+    }).join('')}</div>
+  </div>`;
 }
 
 // ---------- catching-up tab: choose a time span, see what it takes per day ----------
@@ -340,12 +366,13 @@ async function renderPlan() {
   const plans = catchUpPlans();
   if (!plans) { body.innerHTML = '<p class="where good-msg">אין מה להשלים: אתה בקצב של פרשת השבוע. כל הכבוד!</p>'; return; }
   for (const p of plans) {
-    p.min = aliyahData.reduce((m, x) => m + (x.pid <= p.last && !isRead(x.pid, x.i) ? x.words : 0), 0) * medianMin() / medianWords;
+    p.min = aliyahData.reduce((m, x) => m + (x.pid <= p.last && unreadAtStart(x.pid, x.i) ? x.words : 0), 0) * medianMin() / medianWords;
     p.perDay = Math.ceil(p.total / p.days);
   }
   const aliyot = n => (n === 1 ? 'עלייה אחת' : `${n} עליות`);
   const maxDay = Math.max(...plans.map(p => p.min / p.days));
   const sel = Math.min(settings.planWeeks ?? 1, plans.length - 1), p = plans[sel], next = p.total - p.owed;
+  const { list, readToday } = todayList(p);
   const day = p.date.toLocaleDateString('he-IL', { day: 'numeric', month: 'long' });
   body.innerHTML = `
     <div class="card">
@@ -359,6 +386,7 @@ async function renderPlan() {
       </div>
       <p class="note">אורך הפס: זמן קריאה ממוצע ליום. הקש על שורה לפרטים.</p>
     </div>
+    ${todayCard(p, list, readToday)}
     <div class="card plan-detail">
       <h3>התוכנית: <b>${p.name}</b></h3>
       <p class="plan-goal">עד שבת, ${day} · כולל פרשת ${parshiot[p.last].he}</p>
@@ -367,7 +395,7 @@ async function renderPlan() {
         <div class="tile"><b>${fmtMin(p.min / p.days)}</b><span>קריאה ביום, בממוצע</span></div>
       </div>
       <div class="tiles">
-        <div class="tile"><b>${p.total}</b><span>עליות נותרו</span></div>
+        <div class="tile"><b>${p.total}</b><span>${readToday.length ? `עליות בתחילת היום (עכשיו ${p.total - readToday.length})` : 'עליות נותרו'}</span></div>
         <div class="tile"><b>${fmtMin(p.min)}</b><span>זמן קריאה כולל</span></div>
         <div class="tile"><b>${p.days}</b><span>ימים, ${p.fromTomorrow ? 'החל ממחר' : 'כולל היום'}</span></div>
       </div>
@@ -390,6 +418,14 @@ async function renderPlan() {
     </div>
     <p class="note">הזמנים משוערים לפי אורך העליות שנותרו, כולל קריאת המקרא פעמיים והתרגום.</p>`;
   $('.plan-calc').ontoggle = e => { settings.planCalc = e.target.open; saveSettings(); };
+  body.querySelectorAll('[data-mark]').forEach(b => b.onclick = () => {
+    const [pid, i] = b.dataset.mark.split(':').map(Number);
+    markAliyah(pid, i, !isRead(pid, i)); renderPlan();
+  });
+  body.querySelectorAll('[data-open]').forEach(b => b.onclick = () => {
+    const [pid, i] = b.dataset.open.split(':').map(Number);
+    closeStats(); openAliyah(pid, i);
+  });
   body.querySelectorAll('[data-plan]').forEach(b => b.onclick = () => { settings.planWeeks = +b.dataset.plan; saveSettings(); renderPlan(); });
   body.querySelectorAll('[data-med]').forEach(b => b.onclick = () => {
     settings.medianMin = Math.min(60, Math.max(1, medianMin() + +b.dataset.med)); saveSettings(); renderPlan(); onScroll();
