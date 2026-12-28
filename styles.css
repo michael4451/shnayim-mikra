@@ -271,6 +271,7 @@ body.in-view { overflow: hidden; }
 .cards { display: grid; grid-template-columns: 3fr 2fr; gap: 14px; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 16px; text-align: center; }
 .card h3 { margin: 0 0 10px; font-size: 16px; color: var(--muted); font-weight: 600; }
+.year-unit { width: fit-content; margin: 0 auto 14px; }
 .donut { display: block; margin: 0 auto; max-width: 100%; height: auto; }
 .donut .d-big { fill: var(--text); font-weight: 700; font-family: var(--ui); dominant-baseline: middle; }
 .donut .d-sub { fill: var(--muted); font-family: var(--ui); dominant-baseline: middle; }

@@ -138,7 +138,7 @@ function donut(segs, total, size, center, sub) {
   return `<svg class="donut" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" role="img" aria-label="${center} ${sub}">
     <circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="var(--track)" stroke-width="${sw}"/>
     ${arcs}
-    <text x="${cx}" y="${cx}" text-anchor="middle" class="d-big" font-size="${size * 0.2}">${center}</text>
+    <text x="${cx}" y="${cx}" text-anchor="middle" class="d-big" font-size="${size * (center.length > 5 ? 0.15 : 0.2)}">${center}</text>
     <text x="${cx}" y="${cx + size * 0.13}" text-anchor="middle" class="d-sub" font-size="${Math.max(12, size * 0.07)}">${sub}</text>
   </svg>`;
 }
@@ -184,6 +184,16 @@ function renderStats() {
   const css = getComputedStyle(document.documentElement);
   const cDone = css.getPropertyValue('--c-done').trim(), cOwed = css.getPropertyValue('--c-owed').trim();
   const completed = parshiot.filter(p => doneCount(p.id) === 7).length;
+  // the year's numbers are counted in parshiot or in aliyot (toggle in the card)
+  const byAliyot = settings.progressUnit === 'aliyot';
+  const yearTotal = parshiot.length * (byAliyot ? 7 : 1);
+  const yearDone = byAliyot ? parshiot.reduce((s, p) => s + doneCount(p.id), 0) : completed;
+  const yearSub = byAliyot ? 'עליות נקראו' : 'פרשות הושלמו';
+  const doneLabel = byAliyot ? 'נקראו' : 'הושלמו';
+  const unitToggle = `<div class="seg year-unit" role="group" aria-label="הצגת הנתונים">
+          <button data-punit="parshiot" class="${byAliyot ? '' : 'on'}" aria-pressed="${!byAliyot}">לפי פרשיות</button>
+          <button data-punit="aliyot" class="${byAliyot ? 'on' : ''}" aria-pressed="${byAliyot}">לפי עליות</button>
+        </div>`;
   const row = p => {
     const n = doneCount(p.id);
     return `<div class="debt-row ${n === 7 ? 'ok' : ''}">
@@ -193,24 +203,26 @@ function renderStats() {
   };
   let html = '';
   if (!d) {
-    html = `<div class="cards"><div class="card">${donut([{ value: completed, color: cDone, label: 'הושלמו' }], 54, 220, `${completed}/54`, 'פרשות הושלמו')}</div></div>
+    html = `<div class="cards"><div class="card">${unitToggle}${donut([{ value: yearDone, color: cDone, label: doneLabel }], yearTotal, 220, `${yearDone}/${yearTotal}`, yearSub)}</div></div>
       <p class="where">פרשת השבוע עדיין לא ידועה. יש להתחבר לאינטרנט פעם אחת כדי לחשב מה נשאר להשלים.</p>`;
   } else {
     const owed = d.owed.length;
+    const yearOwed = byAliyot ? d.past.reduce((s, p) => s + 7 - doneCount(p.id), 0) : owed;
     const weekTotal = 7 * d.thisWeek.length;
     const weekN = d.thisWeek.reduce((s, p) => s + doneCount(p.id), 0);
-    const upcoming = 54 - completed - owed;
+    const upcoming = yearTotal - yearDone - yearOwed;
     html += `<div class="cards">
       <div class="card">
         <h3>השנה</h3>
+        ${unitToggle}
         ${donut([
-          { value: completed, color: cDone, label: 'הושלמו' },
-          { value: owed, color: cOwed, label: 'נשארו להשלים' },
-        ], 54, 220, `${completed}/54`, 'פרשות הושלמו')}
+          { value: yearDone, color: cDone, label: doneLabel },
+          { value: yearOwed, color: cOwed, label: 'נשארו להשלים' },
+        ], yearTotal, 220, `${yearDone}/${yearTotal}`, yearSub)}
         <ul class="legend">
-          <li><i style="background:${cDone}"></i>הושלמו<b>${completed}</b></li>
-          <li><i style="background:${cOwed}"></i>נשארו להשלים עד השבוע<b>${owed}</b></li>
-          <li><i class="track"></i>פרשות הבאות<b>${upcoming}</b></li>
+          <li><i style="background:${cDone}"></i>${doneLabel}<b>${yearDone}</b></li>
+          <li><i style="background:${cOwed}"></i>נשארו להשלים עד השבוע<b>${yearOwed}</b></li>
+          <li><i class="track"></i>${byAliyot ? 'עליות הבאות' : 'פרשות הבאות'}<b>${upcoming}</b></li>
         </ul>
       </div>
       <div class="card">
@@ -233,6 +245,7 @@ function renderStats() {
   }
   const body = $('#statsBody');
   body.innerHTML = html;
+  body.querySelectorAll('[data-punit]').forEach(b => b.onclick = () => { settings.progressUnit = b.dataset.punit; saveSettings(); renderStats(); });
   body.querySelectorAll('[data-read]').forEach(b => b.onclick = () => { closeStats(); openParsha(+b.dataset.read); });
 }
 
